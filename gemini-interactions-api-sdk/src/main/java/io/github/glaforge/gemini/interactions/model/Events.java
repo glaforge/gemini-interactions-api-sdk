@@ -24,10 +24,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
+import io.github.glaforge.gemini.interactions.model.deserializer.ToolResultDeserializer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * Represents an event in the Server-Sent Events (SSE) stream.
@@ -648,10 +649,14 @@ public sealed interface Events permits
      * @param callId  The call ID.
      * @param name    The function name.
      * @param isError Whether the result is an error.
-     * @param result  The function result.
+     * @param result  The function result: a {@link String}, a JSON object ({@link Map}), or a {@link List}
+     *                of multimodal {@link Content} items ({@link Content.TextContent},
+     *                {@link Content.ImageContent}, {@link Content.AudioContent},
+     *                {@link Content.DocumentContent}, {@link Content.VideoContent}) and/or
+     *                {@link Tool.Function} definitions.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record FunctionResultDelta(DeltaType type, @JsonProperty("call_id") String callId, String name, @JsonProperty("is_error") Boolean isError, Object result) implements Delta {}
+    record FunctionResultDelta(DeltaType type, @JsonProperty("call_id") String callId, String name, @JsonProperty("is_error") Boolean isError, @JsonDeserialize(using = ToolResultDeserializer.class) Object result) implements Delta {}
 
     /**
      * Delta for arguments.
@@ -767,10 +772,14 @@ public sealed interface Events permits
      * @param callId     The call ID.
      * @param name       The tool name.
      * @param serverName The server name.
-     * @param result     The tool result.
+     * @param result     The tool result: a {@link String}, a JSON object ({@link Map}), or a {@link List}
+     *                   of multimodal {@link Content} items ({@link Content.TextContent},
+     *                   {@link Content.ImageContent}, {@link Content.AudioContent},
+     *                   {@link Content.DocumentContent}, {@link Content.VideoContent}) and/or
+     *                   {@link Tool.Function} definitions.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record McpServerToolResultDelta(DeltaType type, @JsonProperty("call_id") String callId, String name, @JsonProperty("server_name") String serverName, Object result) implements Delta {}
+    record McpServerToolResultDelta(DeltaType type, @JsonProperty("call_id") String callId, String name, @JsonProperty("server_name") String serverName, @JsonDeserialize(using = ToolResultDeserializer.class) Object result) implements Delta {}
 
     /**
      * Delta for file search call.

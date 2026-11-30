@@ -26,12 +26,13 @@ import java.util.Map;
 /**
  * Request payload for creating an execution environment.
  *
- * @param fromEnvironment   Optional. The source environment to copy/fork from.
+ * @param fromEnvironment   Optional. The source environment to copy/fork from (when specified, {@code sources} and {@code env} must be empty).
  * @param network           Network configuration for the environment.
  * @param sources           Sources to be mounted into the environment.
  * @param mode              Optional. The compute lifecycle mode for this environment ({@code on_demand} or {@code self_hosted}).
  * @param customConfig      Optional. Arbitrary customer-defined JSON configuration passed through to the self-hosted environment poller.
  * @param systemInstruction Optional. System instruction applied to interactions running in this environment (supported for {@code self_hosted} environments).
+ * @param env               Optional. Environment variables to inject into the sandbox environment (literal strings or credential references).
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -41,17 +42,39 @@ public record CreateEnvironmentRequest(
     List<Source> sources,
     EnvironmentMode mode,
     @JsonProperty("custom_config") Map<String, Object> customConfig,
-    @JsonProperty("system_instruction") String systemInstruction
+    @JsonProperty("system_instruction") String systemInstruction,
+    Map<String, Object> env
 ) {
     /**
-     * Backward-compatible constructor without mode, customConfig, and systemInstruction.
+     * Backward-compatible constructor without env.
+     *
+     * @param fromEnvironment   Optional. The source environment to copy/fork from.
+     * @param network           Network configuration for the environment.
+     * @param sources           Sources to be mounted into the environment.
+     * @param mode              Optional. The compute lifecycle mode for this environment.
+     * @param customConfig      Optional. Arbitrary customer-defined JSON configuration.
+     * @param systemInstruction Optional. System instruction applied to interactions running in this environment.
+     */
+    public CreateEnvironmentRequest(
+        String fromEnvironment,
+        NetworkConfiguration network,
+        List<Source> sources,
+        EnvironmentMode mode,
+        Map<String, Object> customConfig,
+        String systemInstruction
+    ) {
+        this(fromEnvironment, network, sources, mode, customConfig, systemInstruction, null);
+    }
+
+    /**
+     * Backward-compatible constructor without mode, customConfig, systemInstruction, and env.
      *
      * @param fromEnvironment Optional. The source environment to copy/fork from.
      * @param network         Network configuration for the environment.
      * @param sources         Sources to be mounted into the environment.
      */
     public CreateEnvironmentRequest(String fromEnvironment, NetworkConfiguration network, List<Source> sources) {
-        this(fromEnvironment, network, sources, null, null, null);
+        this(fromEnvironment, network, sources, null, null, null, null);
     }
 
     /**
@@ -61,7 +84,7 @@ public record CreateEnvironmentRequest(
      * @param sources Sources to be mounted into the environment.
      */
     public CreateEnvironmentRequest(NetworkConfiguration network, List<Source> sources) {
-        this(null, network, sources, null, null, null);
+        this(null, network, sources, null, null, null, null);
     }
 
     /**
@@ -83,6 +106,7 @@ public record CreateEnvironmentRequest(
         private EnvironmentMode mode;
         private Map<String, Object> customConfig;
         private String systemInstruction;
+        private Map<String, Object> env;
 
         /**
          * Sets the source environment to copy/fork from.
@@ -163,11 +187,52 @@ public record CreateEnvironmentRequest(
         public Builder systemInstruction(String systemInstruction) { this.systemInstruction = systemInstruction; return this; }
 
         /**
+         * Sets the entire environment variable map.
+         *
+         * @param env Map of environment variables (strings or credential references).
+         * @return This builder.
+         */
+        public Builder env(Map<String, ?> env) {
+            this.env = env != null ? new HashMap<>(env) : null;
+            return this;
+        }
+
+        /**
+         * Adds an environment variable with a literal string value.
+         *
+         * @param key   The variable name.
+         * @param value The variable value.
+         * @return This builder.
+         */
+        public Builder env(String key, String value) {
+            if (this.env == null) {
+                this.env = new HashMap<>();
+            }
+            this.env.put(key, value);
+            return this;
+        }
+
+        /**
+         * Adds an environment variable referencing a server-managed credential ID.
+         *
+         * @param key          The variable name.
+         * @param credentialId The referenced credential ID.
+         * @return This builder.
+         */
+        public Builder envCredential(String key, String credentialId) {
+            if (this.env == null) {
+                this.env = new HashMap<>();
+            }
+            this.env.put(key, CredentialReference.of(credentialId));
+            return this;
+        }
+
+        /**
          * Builds the CreateEnvironmentRequest.
          * @return The CreateEnvironmentRequest.
          */
         public CreateEnvironmentRequest build() {
-            return new CreateEnvironmentRequest(fromEnvironment, network, sources, mode, customConfig, systemInstruction);
+            return new CreateEnvironmentRequest(fromEnvironment, network, sources, mode, customConfig, systemInstruction, env);
         }
     }
 }

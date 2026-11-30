@@ -24,9 +24,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import io.github.glaforge.gemini.interactions.model.deserializer.ToolResultDeserializer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * Represents a step in an interaction.
@@ -172,11 +174,15 @@ public sealed interface Step permits
     /**
      * FunctionResultStep.
      *
-     * @param type type parameter.
-     * @param callId callId parameter.
-     * @param name name parameter.
+     * @param type    type parameter.
+     * @param callId  callId parameter.
+     * @param name    name parameter.
      * @param isError isError parameter.
-     * @param result result parameter.
+     * @param result  result parameter: a {@link String}, a JSON object ({@link Map}), or a {@link List}
+     *                of multimodal {@link Content} items ({@link Content.TextContent},
+     *                {@link Content.ImageContent}, {@link Content.AudioContent},
+     *                {@link Content.DocumentContent}, {@link Content.VideoContent}) and/or
+     *                {@link Tool.Function} definitions.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record FunctionResultStep(
@@ -184,7 +190,7 @@ public sealed interface Step permits
         @JsonProperty("call_id") String callId,
         String name,
         @JsonProperty("is_error") Boolean isError,
-        Object result // string, object, or ToolResult with List<Content> items
+        @JsonDeserialize(using = ToolResultDeserializer.class) Object result
     ) implements Step {}
 
     // --- Code Execution ---
@@ -460,11 +466,15 @@ public sealed interface Step permits
     /**
      * McpServerToolResultStep.
      *
-     * @param type type parameter.
-     * @param callId callId parameter.
-     * @param name name parameter.
+     * @param type       type parameter.
+     * @param callId     callId parameter.
+     * @param name       name parameter.
      * @param serverName serverName parameter.
-     * @param result result parameter.
+     * @param result     result parameter: a {@link String}, a JSON object ({@link Map}), or a {@link List}
+     *                   of multimodal {@link Content} items ({@link Content.TextContent},
+     *                   {@link Content.ImageContent}, {@link Content.AudioContent},
+     *                   {@link Content.DocumentContent}, {@link Content.VideoContent}) and/or
+     *                   {@link Tool.Function} definitions.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record McpServerToolResultStep(
@@ -472,7 +482,7 @@ public sealed interface Step permits
         @JsonProperty("call_id") String callId,
         String name,
         @JsonProperty("server_name") String serverName,
-        Object result 
+        @JsonDeserialize(using = ToolResultDeserializer.class) Object result
     ) implements Step {}
 
     // --- File Search ---

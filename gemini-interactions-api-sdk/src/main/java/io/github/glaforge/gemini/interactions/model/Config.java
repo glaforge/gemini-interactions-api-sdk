@@ -378,16 +378,30 @@ public class Config {
     }
 
     /**
+     * Controls text normalization before speech synthesis.
+     */
+    public enum TextNormalization {
+        /** Automatically determines whether to apply text normalization based on the model and speech mode. */
+        @JsonProperty("auto") AUTO,
+        /** Enables text normalization for numbers, currencies, dates, and units. */
+        @JsonProperty("enabled") ENABLED,
+        /** Disables text normalization for pre-normalized or phonetic inputs. */
+        @JsonProperty("disabled") DISABLED
+    }
+
+    /**
      * Configuration for multi-speaker and speech generation.
      *
-     * @param speakers Individual speaker configurations.
-     * @param mode     Optional turn-taking cadence mode (e.g. "conversational").
+     * @param speakers          Individual speaker configurations.
+     * @param mode              Optional turn-taking cadence mode (e.g. "conversational").
+     * @param textNormalization Optional text normalization mode before speech synthesis.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record SpeakerConfig(
         List<SpeechConfig> speakers,
-        String mode
+        String mode,
+        @JsonProperty("text_normalization") TextNormalization textNormalization
     ) {
         /**
          * Creates a SpeakerConfig with a list of speakers.
@@ -395,7 +409,36 @@ public class Config {
          * @param speakers Individual speaker configurations.
          */
         public SpeakerConfig(List<SpeechConfig> speakers) {
-            this(speakers, null);
+            this(speakers, null, null);
+        }
+
+        /**
+         * Backward-compatible constructor with speakers and mode.
+         *
+         * @param speakers Individual speaker configurations.
+         * @param mode     Optional turn-taking cadence mode.
+         */
+        public SpeakerConfig(List<SpeechConfig> speakers, String mode) {
+            this(speakers, mode, null);
+        }
+
+        /**
+         * Creates a SpeakerConfig with only a text normalization setting.
+         *
+         * @param textNormalization Text normalization setting before speech synthesis.
+         */
+        public SpeakerConfig(TextNormalization textNormalization) {
+            this(null, null, textNormalization);
+        }
+
+        /**
+         * Creates a SpeakerConfig with speakers and a text normalization setting.
+         *
+         * @param speakers          Individual speaker configurations.
+         * @param textNormalization Text normalization setting before speech synthesis.
+         */
+        public SpeakerConfig(List<SpeechConfig> speakers, TextNormalization textNormalization) {
+            this(speakers, null, textNormalization);
         }
 
         /**
@@ -405,7 +448,7 @@ public class Config {
          * @return A conversational SpeakerConfig.
          */
         public static SpeakerConfig conversational(List<SpeechConfig> speakers) {
-            return new SpeakerConfig(speakers, "conversational");
+            return new SpeakerConfig(speakers, "conversational", null);
         }
 
         /**
@@ -415,7 +458,79 @@ public class Config {
          * @return A conversational SpeakerConfig.
          */
         public static SpeakerConfig conversational(SpeechConfig... speakers) {
-            return new SpeakerConfig(List.of(speakers), "conversational");
+            return new SpeakerConfig(List.of(speakers), "conversational", null);
+        }
+
+        /**
+         * Returns a new builder for {@link SpeakerConfig}.
+         *
+         * @return A new Builder instance.
+         */
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        /** Builder for {@link SpeakerConfig}. */
+        public static class Builder {
+            private List<SpeechConfig> speakers;
+            private String mode;
+            private TextNormalization textNormalization;
+
+            /** Creates a new Builder. */
+            public Builder() {}
+
+            /**
+             * Sets the individual speaker configurations.
+             *
+             * @param speakers The speaker configurations list.
+             * @return This builder.
+             */
+            public Builder speakers(List<SpeechConfig> speakers) {
+                this.speakers = speakers;
+                return this;
+            }
+
+            /**
+             * Sets the individual speaker configurations.
+             *
+             * @param speakers The speaker configurations.
+             * @return This builder.
+             */
+            public Builder speakers(SpeechConfig... speakers) {
+                this.speakers = List.of(speakers);
+                return this;
+            }
+
+            /**
+             * Sets the turn-taking cadence mode (e.g. {@code "conversational"}).
+             *
+             * @param mode The cadence mode.
+             * @return This builder.
+             */
+            public Builder mode(String mode) {
+                this.mode = mode;
+                return this;
+            }
+
+            /**
+             * Sets the text normalization mode applied before speech synthesis.
+             *
+             * @param textNormalization The text normalization mode.
+             * @return This builder.
+             */
+            public Builder textNormalization(TextNormalization textNormalization) {
+                this.textNormalization = textNormalization;
+                return this;
+            }
+
+            /**
+             * Builds the {@link SpeakerConfig}.
+             *
+             * @return A new SpeakerConfig instance.
+             */
+            public SpeakerConfig build() {
+                return new SpeakerConfig(speakers, mode, textNormalization);
+            }
         }
     }
 

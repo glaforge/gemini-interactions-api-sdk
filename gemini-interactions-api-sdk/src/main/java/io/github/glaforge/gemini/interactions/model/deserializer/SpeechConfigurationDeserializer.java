@@ -52,7 +52,7 @@ public class SpeechConfigurationDeserializer extends ValueDeserializer<SpeechCon
         }
 
         JsonNode node = ctxt.readTree(p);
-        if (node.has("speakers")) {
+        if (node.has("speakers") || node.has("text_normalization") || node.has("mode")) {
             Config.SpeakerConfig speakerConfig = ctxt.readTreeAsValue(node, Config.SpeakerConfig.class);
             return SpeechConfiguration.of(speakerConfig);
         }

@@ -73,7 +73,7 @@ public class InteractionParams {
      * Parameters for creating a model interaction.
      *
      * @param model                 The model to use (e.g., "gemini-2.5-flash").
-     * @param input                 The type-safe input content (text, contents, turns, or steps).
+     * @param input                 Optional type-safe input content (text, contents, turns, or steps); may be omitted when resuming via {@code continuationToken}.
      * @param generationConfig      Configuration for generation.
      * @param tools                 List of tools available for the interaction.
      * @param stream                Whether to stream the response.

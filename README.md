@@ -26,7 +26,7 @@ To use the core client SDK, add the following dependency to your `pom.xml`:
 <dependency>
     <groupId>io.github.glaforge</groupId>
     <artifactId>gemini-interactions-api-sdk</artifactId>
-    <version>2.3.0</version>
+    <version>2.3.1</version>
 </dependency>
 ```
 
@@ -36,7 +36,7 @@ If you are implementing the server-side webhook handler (`InteractionsHandler`),
 <dependency>
     <groupId>io.github.glaforge</groupId>
     <artifactId>gemini-interactions-server</artifactId>
-    <version>2.3.0</version>
+    <version>2.3.1</version>
 </dependency>
 ```
 
@@ -282,7 +282,7 @@ try {
 ```
 
 2. **Resuming Checkpoints (`REQUIRES_CONTINUATION` / `INCOMPLETE` & `continuationToken`)**:
-   When an interaction pauses or finishes with `Interaction.Status.REQUIRES_CONTINUATION` or `Interaction.Status.INCOMPLETE` (or when a stream emits an `InteractionStatusUpdate` checkpoint), the API provides an opaque `continuationToken`. Pass it back unchanged in a subsequent request (`ModelInteractionParams` or `AgentInteractionParams`) to resume decoding from the latest checkpoint. You can also attach custom `labels` and per-interaction `webhookConfig`:
+   When an interaction pauses or finishes with `Interaction.Status.REQUIRES_CONTINUATION` or `Interaction.Status.INCOMPLETE` (or when a stream emits an `InteractionStatusUpdate` checkpoint), the API provides an opaque `continuationToken`. Pass it back unchanged in a subsequent request (`ModelInteractionParams` or `AgentInteractionParams`)—with `input` omitted if not needed—to resume decoding from the latest checkpoint. You can also attach custom `labels` and per-interaction `webhookConfig`:
 
 ```java
 if ((response.status().requiresContinuation() || response.status().isIncomplete()) && response.continuationToken() != null) {
@@ -505,6 +505,7 @@ import io.github.glaforge.gemini.interactions.model.*;
 import io.github.glaforge.gemini.interactions.model.Config.GenerationConfig;
 import io.github.glaforge.gemini.interactions.model.Config.SpeechConfig;
 import io.github.glaforge.gemini.interactions.model.Config.SpeakerConfig;
+import io.github.glaforge.gemini.interactions.model.Config.TextNormalization;
 import io.github.glaforge.gemini.interactions.model.Interaction.Turn;
 import io.github.glaforge.gemini.interactions.model.InteractionParams.ModelInteractionParams;
 
@@ -523,11 +524,15 @@ ModelInteractionParams request = ModelInteractionParams.builder()
 Interaction interaction = client.create(request);
 byte[] audioBytes = interaction.outputAudio().data(); // Default is audio/wav
 
-// 2. Multi-speaker dialogue with conversational cadence
-SpeakerConfig multiSpeaker = SpeakerConfig.conversational(
-    new SpeechConfig("Puck", "en-US", "Joe"),
-    new SpeechConfig("Kore", "en-US", "Jane")
-);
+// 2. Multi-speaker dialogue with conversational cadence and optional text normalization (AUTO, ENABLED, DISABLED)
+SpeakerConfig multiSpeaker = SpeakerConfig.builder()
+    .speakers(
+        new SpeechConfig("Puck", "en-US", "Joe"),
+        new SpeechConfig("Kore", "en-US", "Jane")
+    )
+    .mode("conversational")
+    .textNormalization(TextNormalization.ENABLED)
+    .build();
 
 ModelInteractionParams dialogueRequest = ModelInteractionParams.builder()
     .model(ModelOption.GEMINI_3_8_FLASH_TTS)
@@ -854,10 +859,13 @@ ListEnvironmentsResponse response = client.listEnvironments(10, null);
 response.environments().forEach(e -> System.out.println(e.id() + ": " + e.status()));
 
 // Create a self-hosted environment (returns a one-time environmentKey for the sandbox daemon)
+// Supports env() / envCredential() to inject literal or credential-backed environment variables
 Environment selfHosted = client.createEnvironment(CreateEnvironmentRequest.builder()
     .mode(EnvironmentMode.SELF_HOSTED)
     .customConfig("runner", "k8s-pool-1")
     .systemInstruction("Use the internal tooling installed under /opt/tools.")
+    .env("LOG_LEVEL", "info")
+    .envCredential("API_TOKEN", "cred-api-token")
     .build());
 System.out.println("Self-hosted daemon key: " + selfHosted.environmentKey());
 
@@ -1223,7 +1231,7 @@ System.out.println(step.content().getLast());
 When working with large libraries of custom functions or remote MCP servers, **Tool Retrieval** (preview, `v1beta`) lets Gemini load full parameter schemas on demand instead of sending every schema upfront:
 
 - **Server-side retrieval (default)**: Add `Tool.ToolSearch.server()` (`{"type": "tool_search"}`) and set `deferLoading(true)` (plus optional `shortDescription(...)`) on `Tool.Function` or `deferLoading(true)` on `Tool.McpServer`. Gemini emits `Step.ToolSearchCallStep` and `Step.ToolSearchResultStep` (and `Events.ToolSearchCallDelta` / `Events.ToolSearchResultDelta` when streaming) inside the same turn. In stateless conversations (`store(false)`), replay all returned steps unchanged—including their `signature` values—alongside the full `tools` list.
-- **Client-side retrieval**: Add `Tool.ToolSearch.client(name, description, parameters)` (`execution: "client"`). Gemini invokes it as a standard `Step.FunctionCallStep`, and you return matching `List<Tool.Function>` definitions in a `Step.FunctionResultStep`.
+- **Client-side retrieval**: Add `Tool.ToolSearch.client(name, description, parameters)` (`execution: "client"`). Gemini invokes it as a standard `Step.FunctionCallStep`, and you return matching `List<Tool.Function>` definitions in a `Step.FunctionResultStep`. Both `Step.FunctionResultStep` and `Step.McpServerToolResultStep` (along with `Events.FunctionResultDelta` / `Events.McpServerToolResultDelta`) support rich result arrays containing `TextContent`, `ImageContent`, `AudioContent`, `DocumentContent`, `VideoContent`, and `Tool.Function` items.
 
 ```java
 import io.github.glaforge.gemini.interactions.model.Interaction;

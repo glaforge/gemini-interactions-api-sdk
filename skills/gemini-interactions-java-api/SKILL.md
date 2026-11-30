@@ -16,7 +16,7 @@ Add the dependency to your `pom.xml`:
 <dependency>
     <groupId>io.github.glaforge</groupId>
     <artifactId>gemini-interactions-api-sdk</artifactId>
-    <version>2.3.0</version>
+    <version>2.3.1</version>
 </dependency>
 ```
 
@@ -24,7 +24,7 @@ Add the dependency to your `pom.xml`:
 Add the dependency to your `build.gradle` or `build.gradle.kts`:
 
 ```gradle
-implementation("io.github.glaforge:gemini-interactions-api-sdk:2.3.0")
+implementation("io.github.glaforge:gemini-interactions-api-sdk:2.3.1")
 ```
 
 > [!NOTE]
@@ -321,6 +321,7 @@ import io.github.glaforge.gemini.interactions.model.*;
 import io.github.glaforge.gemini.interactions.model.Config.GenerationConfig;
 import io.github.glaforge.gemini.interactions.model.Config.SpeechConfig;
 import io.github.glaforge.gemini.interactions.model.Config.SpeakerConfig;
+import io.github.glaforge.gemini.interactions.model.Config.TextNormalization;
 import io.github.glaforge.gemini.interactions.model.Interaction.Turn;
 import io.github.glaforge.gemini.interactions.model.InteractionParams.ModelInteractionParams;
 
@@ -341,11 +342,15 @@ ModelInteractionParams request = ModelInteractionParams.builder()
 Interaction interaction = client.create(request);
 byte[] wavBytes = interaction.outputAudio().data();
 
-// 2. Conversational multi-speaker synthesis
-SpeakerConfig multiSpeaker = SpeakerConfig.conversational(
-    new SpeechConfig("Puck", "en-US", "Joe"),
-    new SpeechConfig("Kore", "en-US", "Jane")
-);
+// 2. Conversational multi-speaker synthesis with optional text normalization (AUTO, ENABLED, DISABLED)
+SpeakerConfig multiSpeaker = SpeakerConfig.builder()
+    .speakers(
+        new SpeechConfig("Puck", "en-US", "Joe"),
+        new SpeechConfig("Kore", "en-US", "Jane")
+    )
+    .mode("conversational")
+    .textNormalization(TextNormalization.ENABLED)
+    .build();
 
 ModelInteractionParams dialogue = ModelInteractionParams.builder()
     .model(ModelOption.GEMINI_3_8_FLASH_TTS)
@@ -740,10 +745,13 @@ ListEnvironmentsResponse response = client.listEnvironments();
 ListEnvironmentsResponse selfHostedList = client.listEnvironments(EnvironmentMode.SELF_HOSTED);
 
 // Provision a self-hosted environment (returns a one-time environmentKey for the sandbox daemon)
+// Supports env() / envCredential() to inject literal or credential-backed environment variables
 Environment selfHosted = client.createEnvironment(CreateEnvironmentRequest.builder()
     .mode(EnvironmentMode.SELF_HOSTED)
     .customConfig("runner", "k8s-pool-1")
     .systemInstruction("Use the internal tooling under /opt/tools.")
+    .env("LOG_LEVEL", "info")
+    .envCredential("API_TOKEN", "cred-api-token")
     .build());
 System.out.println("Daemon key: " + selfHosted.environmentKey());
 
@@ -879,7 +887,7 @@ ListTriggerExecutionsResponse executions = client.listTriggerExecutions(trigger.
 - **Thinking Levels (`Config.ThinkingLevel`)**: Supports `MINIMAL` (`"minimal"`, Flash/Flash-Lite), `LOW` (`"low"`), `MEDIUM` (`"medium"`), `HIGH` (`"high"`), and `XHIGH` (`"xhigh"`, extra-high thinking above `HIGH`).
 - **Long Decode (> 64K Output Tokens)**: Supported on Gemini 4 Carbon (`ModelOption.GEMINI_4_CARBON`), Gemini 4 Argon (`ModelOption.GEMINI_4_ARGON`), Gemini 4 Neon (`ModelOption.GEMINI_4_NEON`), Gemini 4 Hydrogen (`ModelOption.GEMINI_4_HYDROGEN`), and Gemini 3.8 Flash (`ModelOption.GEMINI_3_8_FLASH`). Set `background(true)` on `ModelInteractionParams` and `maxOutputTokens` > `65536` (up to `1_048_576`) on `GenerationConfig`. Each 64K decode hop is recorded as a `ModelOutputStep` in `interaction.steps()` (with per-step `stepUsage()` and cumulative `usage()` on `Events.StepStop`), and `interaction.outputText()` automatically concatenates all consecutive `ModelOutputStep`s (skipping any interleaved `ThoughtStep`s).
 - **Streaming & Resuming Background Interactions (`client.stream(id, lastEventId)`)**: Reconnect to an in-progress background interaction stream using `client.stream(interaction.id())` or resume without duplicates after a disconnect using `client.stream(interaction.id(), lastEventId)`.
-- **Resuming Checkpoints (`REQUIRES_CONTINUATION` / `INCOMPLETE` & `continuationToken`)**: When an interaction reaches `Interaction.Status.REQUIRES_CONTINUATION` or `Interaction.Status.INCOMPLETE`, or during streaming when `Events.InteractionStatusUpdate` is emitted, an opaque `continuationToken` is returned. Pass it back unchanged in `ModelInteractionParams` or `AgentInteractionParams` to resume decoding from the latest checkpoint. Interactions also support custom `labels` and per-interaction `webhookConfig`:
+- **Resuming Checkpoints (`REQUIRES_CONTINUATION` / `INCOMPLETE` & `continuationToken`)**: When an interaction reaches `Interaction.Status.REQUIRES_CONTINUATION` or `Interaction.Status.INCOMPLETE`, or during streaming when `Events.InteractionStatusUpdate` is emitted, an opaque `continuationToken` is returned. Pass it back unchanged in `ModelInteractionParams` (with `input` optional) or `AgentInteractionParams` to resume decoding from the latest checkpoint. Interactions also support custom `labels` and per-interaction `webhookConfig`:
 
 ```java
 // 1. Server-managed Long Decode (> 64K output tokens) with labels and webhookConfig
@@ -971,7 +979,7 @@ Answer.ScoreAnswer churn = decision.scoreAnswer("churn_risk");  // .score(), .to
 Enable on-demand tool schema loading for large libraries of custom `Tool.Function` or remote `Tool.McpServer` declarations (`v1beta` preview):
 
 - **Server-side retrieval**: Include `Tool.ToolSearch.server()` (`{"type": "tool_search"}`) and mark deferred tools with `deferLoading(true)` (and optional `shortDescription(...)` on `Tool.Function`). Inspect `Step.ToolSearchCallStep` / `Step.ToolSearchResultStep` (or `Events.ToolSearchCallDelta` / `Events.ToolSearchResultDelta` when streaming). Always resend the full `tools` list on every turn; in stateless mode (`store(false)`), replay all returned steps unchanged with their `signature` fields preserved.
-- **Client-side retrieval**: Include `Tool.ToolSearch.client(name, description, parameters)` (`execution: "client"`), handle the resulting `Step.FunctionCallStep`, and return matching `List<Tool.Function>` definitions as the `result` of `Step.FunctionResultStep`.
+- **Client-side retrieval**: Include `Tool.ToolSearch.client(name, description, parameters)` (`execution: "client"`), handle the resulting `Step.FunctionCallStep`, and return matching `List<Tool.Function>` definitions as the `result` of `Step.FunctionResultStep`. Both `Step.FunctionResultStep` and `Step.McpServerToolResultStep` (and their streaming deltas) deserialize rich result arrays containing `TextContent`, `ImageContent`, `AudioContent`, `DocumentContent`, `VideoContent`, and `Tool.Function` elements.
 
 ```java
 import io.github.glaforge.gemini.interactions.model.Interaction;
