@@ -122,6 +122,17 @@ public sealed interface Tool permits
         }
 
         /**
+         * Creates a minimal function tool reference ({@code {"type": "function", "name": name}}),
+         * suitable for removing a function tool via {@link Step.SystemInputStep#removedTools()}.
+         *
+         * @param name The name of the function tool to reference.
+         * @return A Function instance with only {@code type} and {@code name} set.
+         */
+        public static Function reference(String name) {
+            return new Function("function", name, null, null, null, null);
+        }
+
+        /**
          * Returns a new builder for {@link Function}.
          *
          * @return A new builder.

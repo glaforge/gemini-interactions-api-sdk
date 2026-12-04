@@ -228,7 +228,7 @@ public record Interaction(
         if (steps == null || steps.isEmpty()) return null;
         for (int i = steps.size() - 1; i >= 0; i--) {
             Step step = steps.get(i);
-            if (step instanceof Step.UserInputStep) break;
+            if (step instanceof Step.UserInputStep || step instanceof Step.SystemInputStep) break;
             if (step instanceof Step.ModelOutputStep modelOutputStep && modelOutputStep.content() != null) {
                 for (int j = modelOutputStep.content().size() - 1; j >= 0; j--) {
                     Content content = modelOutputStep.content().get(j);
@@ -250,7 +250,7 @@ public record Interaction(
         if (steps == null || steps.isEmpty()) return null;
         for (int i = steps.size() - 1; i >= 0; i--) {
             Step step = steps.get(i);
-            if (step instanceof Step.UserInputStep) break;
+            if (step instanceof Step.UserInputStep || step instanceof Step.SystemInputStep) break;
             if (step instanceof Step.ModelOutputStep modelOutputStep && modelOutputStep.content() != null) {
                 for (int j = modelOutputStep.content().size() - 1; j >= 0; j--) {
                     Content content = modelOutputStep.content().get(j);
@@ -272,7 +272,7 @@ public record Interaction(
         if (steps == null || steps.isEmpty()) return null;
         for (int i = steps.size() - 1; i >= 0; i--) {
             Step step = steps.get(i);
-            if (step instanceof Step.UserInputStep) break;
+            if (step instanceof Step.UserInputStep || step instanceof Step.SystemInputStep) break;
             if (step instanceof Step.ModelOutputStep modelOutputStep && modelOutputStep.content() != null) {
                 for (int j = modelOutputStep.content().size() - 1; j >= 0; j--) {
                     Content content = modelOutputStep.content().get(j);

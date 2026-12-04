@@ -211,6 +211,32 @@ Step.ModelOutputStep step2 = (Step.ModelOutputStep) response2.steps().get(0);
 System.out.println(step2.content().get(0));
 ```
 
+### Mid-Conversation System Instructions & Tool Updates (`Step.SystemInputStep`)
+
+In stateful multi-turn conversations (on Gemini 4 models), you can update system instructions or dynamically add/remove function tools partway through a session without invalidating the prompt cache. Keep the top-level `systemInstruction` and `tools` unchanged across turns, and pass a `Step.SystemInputStep` directly before `Step.UserInputStep` in `InteractionInput.ofSteps(...)`:
+
+```java
+// Turn 2: inject a mid-conversation system instruction and swap function tools
+ModelInteractionParams turn2 = ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_4_NEON)
+    .previousInteractionId(turn1.id())
+    .systemInstruction(originalSystemInstruction) // Keep unchanged to preserve prompt cache
+    .tools(getStoreHours, issueRefund)            // Keep unchanged to preserve prompt cache
+    .input(InteractionInput.ofSteps(
+        Step.SystemInputStep.builder()
+            .content("This account is under billing review. Explain that refunds are paused and offer to escalate.")
+            .removeFunction("issue_refund")
+            .addTool(createEscalationTicket)
+            .build(),
+        Step.UserInputStep.of("Refund order 12345.")
+    ))
+    .build();
+
+Interaction response2 = client.create(turn2);
+```
+
+When both `removedTools` and `addedTools` are set in the same `SystemInputStep`, the API processes `removedTools` before `addedTools`, allowing in-place function replacement. You can also send a text-only `Step.SystemInputStep.of("...")` or a tool-only update without `content`.
+
 ### Gemini 4 (Carbon, Argon, Neon & Hydrogen), Thinking Levels, & Long Decode (> 64K Output Tokens)
 
 **Gemini 4 Carbon** (`ModelOption.GEMINI_4_CARBON`, `"gemini-4-carbon"`), **Gemini 4 Argon** (`ModelOption.GEMINI_4_ARGON`, `"gemini-4-argon"`), **Gemini 4 Neon** (`ModelOption.GEMINI_4_NEON`, `"gemini-4-neon"`), and **Gemini 4 Hydrogen** (`ModelOption.GEMINI_4_HYDROGEN`, `"gemini-4-hydrogen"`) feature a unified **1 million token context window** shared dynamically across input, thinking, and output tokens.

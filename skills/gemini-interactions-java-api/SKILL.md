@@ -425,6 +425,43 @@ Interaction response2 = client.create(turn2);
 System.out.println(response2.outputText());
 ```
 
+### Mid-Conversation System Instructions & Dynamic Tool Updates (`Step.SystemInputStep`)
+
+Update system instructions or add/remove function tools mid-session on Gemini 4 models without invalidating the prompt cache. Keep top-level `systemInstruction` and `tools` identical across turns, and place one `Step.SystemInputStep` directly before `Step.UserInputStep` using `InteractionInput.ofSteps(...)`:
+
+```java
+import io.github.glaforge.gemini.interactions.model.Interaction;
+import io.github.glaforge.gemini.interactions.model.InteractionInput;
+import io.github.glaforge.gemini.interactions.model.InteractionParams.ModelInteractionParams;
+import io.github.glaforge.gemini.interactions.model.ModelOption;
+import io.github.glaforge.gemini.interactions.model.Step.SystemInputStep;
+import io.github.glaforge.gemini.interactions.model.Step.UserInputStep;
+import io.github.glaforge.gemini.interactions.model.Tool;
+
+// Keep top-level systemInstruction and tools unchanged across turns to preserve the prompt cache.
+ModelInteractionParams turn2 = ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_4_NEON)
+    .previousInteractionId(turn1.id())
+    .systemInstruction(systemInstruction)
+    .tools(getStoreHours, issueRefund)
+    .input(InteractionInput.ofSteps(
+        SystemInputStep.builder()
+            .content("This account is under billing review. Refunds are paused; escalate instead.")
+            .removeFunction("issue_refund") // Serializes as {"type": "function", "name": "issue_refund"}
+            .addTool(createEscalationTicket)
+            .build(),
+        UserInputStep.of("Refund order 12345.")
+    ))
+    .build();
+
+Interaction response2 = client.create(turn2);
+```
+
+- For text-only mid-conversation instructions, use `SystemInputStep.of("...")`.
+- `content`, `addedTools`, and `removedTools` are each individually optional (a tool-only update can omit `content`).
+- When both `removedTools` and `addedTools` are present, `removedTools` are processed before `addedTools` (supporting in-place replacement). Only function tools are supported for dynamic updates.
+- When retrieving an interaction via `client.get(id)`, `SystemInputStep` entries appear in `interaction.steps()` in order alongside `UserInputStep` and `ModelOutputStep`.
+
 ### Structured Output (JSON)
 
 Use the built-in fluent `GSchema` builder to enforce JSON structures.

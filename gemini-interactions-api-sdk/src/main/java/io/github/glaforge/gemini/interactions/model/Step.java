@@ -25,6 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.github.glaforge.gemini.interactions.model.deserializer.ToolResultDeserializer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
     defaultImpl = Step.UnknownStep.class
 )
 @JsonSubTypes({
+    @JsonSubTypes.Type(value = Step.SystemInputStep.class, name = "system_input"),
     @JsonSubTypes.Type(value = Step.UserInputStep.class, name = "user_input"),
     @JsonSubTypes.Type(value = Step.ModelOutputStep.class, name = "model_output"),
     @JsonSubTypes.Type(value = Step.ThoughtStep.class, name = "thought"),
@@ -66,6 +68,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
     @JsonSubTypes.Type(value = Step.RetrievalResultStep.class, name = "retrieval_result")
 })
 public sealed interface Step permits
+    Step.SystemInputStep,
     Step.UserInputStep,
     Step.ModelOutputStep,
     Step.ThoughtStep,
@@ -100,6 +103,218 @@ public sealed interface Step permits
     // --- Input / Output Steps ---
 
     /**
+     * SystemInputStep for mid-conversation system instructions and dynamic tool updates
+     * ({@code "system_input"}).
+     * <p>
+     * Place one {@code SystemInputStep} directly before a {@link UserInputStep} in an interaction's
+     * step input list (while keeping top-level {@code system_instruction} and {@code tools} unchanged)
+     * to inject mid-session instructions or update available function tools without invalidating
+     * the prompt cache. When both {@code removedTools} and {@code addedTools} are present,
+     * {@code removedTools} are processed before {@code addedTools}.
+     *
+     * @param type         The step type ({@code "system_input"}).
+     * @param content      Optional list of content parts (e.g. {@link Content.TextContent}) with system instructions.
+     * @param addedTools   Optional list of tools (currently {@link Tool.Function}) to add mid-session.
+     * @param removedTools Optional list of tool references (e.g. {@link Tool.Function#reference(String)}) to remove mid-session.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record SystemInputStep(
+        String type,
+        List<Content> content,
+        @JsonProperty("added_tools") List<Tool> addedTools,
+        @JsonProperty("removed_tools") List<Tool> removedTools
+    ) implements Step {
+        /** Compact constructor defaulting {@code type} to {@code "system_input"}. */
+        public SystemInputStep {
+            if (type == null) {
+                type = "system_input";
+            }
+        }
+
+        /**
+         * Creates a {@link SystemInputStep} with a single text instruction.
+         *
+         * @param text The mid-conversation system instruction text.
+         * @return A new SystemInputStep.
+         */
+        public static SystemInputStep of(String text) {
+            return new SystemInputStep("system_input", List.of(new Content.TextContent(text)), null, null);
+        }
+
+        /**
+         * Creates a {@link SystemInputStep} with the given content parts.
+         *
+         * @param content The list of content parts.
+         * @return A new SystemInputStep.
+         */
+        public static SystemInputStep of(List<Content> content) {
+            return new SystemInputStep("system_input", content, null, null);
+        }
+
+        /**
+         * Returns a new builder for {@link SystemInputStep}.
+         *
+         * @return A new builder.
+         */
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        /** Builder for {@link SystemInputStep}. */
+        public static class Builder {
+            private String type = "system_input";
+            private List<Content> content;
+            private List<Tool> addedTools;
+            private List<Tool> removedTools;
+
+            /** Creates a new Builder. */
+            public Builder() {}
+
+            /**
+             * Sets the step type (defaults to {@code "system_input"}).
+             *
+             * @param type The step type.
+             * @return This builder.
+             */
+            public Builder type(String type) {
+                this.type = type;
+                return this;
+            }
+
+            /**
+             * Sets a single text system instruction as the step content.
+             *
+             * @param text The instruction text.
+             * @return This builder.
+             */
+            public Builder content(String text) {
+                this.content = text != null ? List.of(new Content.TextContent(text)) : null;
+                return this;
+            }
+
+            /**
+             * Sets the list of content parts for this system input step.
+             *
+             * @param content The content parts.
+             * @return This builder.
+             */
+            public Builder content(List<Content> content) {
+                this.content = content != null ? List.copyOf(content) : null;
+                return this;
+            }
+
+            /**
+             * Sets the content parts for this system input step.
+             *
+             * @param content The content parts.
+             * @return This builder.
+             */
+            public Builder content(Content... content) {
+                this.content = content != null ? List.of(content) : null;
+                return this;
+            }
+
+            /**
+             * Sets the list of tools to add mid-conversation.
+             *
+             * @param addedTools The tools to add.
+             * @return This builder.
+             */
+            public Builder addedTools(List<Tool> addedTools) {
+                this.addedTools = addedTools != null ? new ArrayList<>(addedTools) : null;
+                return this;
+            }
+
+            /**
+             * Sets the tools to add mid-conversation.
+             *
+             * @param addedTools The tools to add.
+             * @return This builder.
+             */
+            public Builder addedTools(Tool... addedTools) {
+                this.addedTools = addedTools != null ? new ArrayList<>(List.of(addedTools)) : null;
+                return this;
+            }
+
+            /**
+             * Appends a single tool to {@code addedTools}.
+             *
+             * @param tool The tool to add.
+             * @return This builder.
+             */
+            public Builder addTool(Tool tool) {
+                if (this.addedTools == null) {
+                    this.addedTools = new ArrayList<>();
+                }
+                this.addedTools.add(tool);
+                return this;
+            }
+
+            /**
+             * Sets the list of tools to remove mid-conversation.
+             *
+             * @param removedTools The tool references to remove.
+             * @return This builder.
+             */
+            public Builder removedTools(List<Tool> removedTools) {
+                this.removedTools = removedTools != null ? new ArrayList<>(removedTools) : null;
+                return this;
+            }
+
+            /**
+             * Sets the tools to remove mid-conversation.
+             *
+             * @param removedTools The tool references to remove.
+             * @return This builder.
+             */
+            public Builder removedTools(Tool... removedTools) {
+                this.removedTools = removedTools != null ? new ArrayList<>(List.of(removedTools)) : null;
+                return this;
+            }
+
+            /**
+             * Appends a single tool reference to {@code removedTools}.
+             *
+             * @param tool The tool reference to remove.
+             * @return This builder.
+             */
+            public Builder removeTool(Tool tool) {
+                if (this.removedTools == null) {
+                    this.removedTools = new ArrayList<>();
+                }
+                this.removedTools.add(tool);
+                return this;
+            }
+
+            /**
+             * Appends a function tool reference by name ({@code {"type": "function", "name": functionName}})
+             * to {@code removedTools}.
+             *
+             * @param functionName The name of the function tool to remove.
+             * @return This builder.
+             */
+            public Builder removeFunction(String functionName) {
+                return removeTool(Tool.Function.reference(functionName));
+            }
+
+            /**
+             * Builds the {@link SystemInputStep}.
+             *
+             * @return A new SystemInputStep instance.
+             */
+            public SystemInputStep build() {
+                return new SystemInputStep(
+                    type,
+                    content,
+                    addedTools != null ? List.copyOf(addedTools) : null,
+                    removedTools != null ? List.copyOf(removedTools) : null
+                );
+            }
+        }
+    }
+
+    /**
      * UserInputStep.
      *
      * @param type type parameter.
@@ -109,7 +324,44 @@ public sealed interface Step permits
     record UserInputStep(
         String type,
         List<Content> content
-    ) implements Step {}
+    ) implements Step {
+        /** Compact constructor defaulting {@code type} to {@code "user_input"}. */
+        public UserInputStep {
+            if (type == null) {
+                type = "user_input";
+            }
+        }
+
+        /**
+         * Creates a {@link UserInputStep} with a single text content part.
+         *
+         * @param text The user message text.
+         * @return A new UserInputStep.
+         */
+        public static UserInputStep of(String text) {
+            return new UserInputStep("user_input", List.of(new Content.TextContent(text)));
+        }
+
+        /**
+         * Creates a {@link UserInputStep} with the given content parts.
+         *
+         * @param content The content parts.
+         * @return A new UserInputStep.
+         */
+        public static UserInputStep of(List<Content> content) {
+            return new UserInputStep("user_input", content);
+        }
+
+        /**
+         * Creates a {@link UserInputStep} with the given content parts.
+         *
+         * @param content The content parts.
+         * @return A new UserInputStep.
+         */
+        public static UserInputStep of(Content... content) {
+            return new UserInputStep("user_input", List.of(content));
+        }
+    }
 
     /**
      * ModelOutputStep.
