@@ -230,4 +230,56 @@ class AgentTest {
         assertNull(source.content());
         assertNull(source.encoding());
     }
+
+    @Test
+    void serializeAndDeserializeAgentMcpServerWithCredentialAndDeferLoading() throws Exception {
+        AgentTool.McpServer mcpTool = AgentTool.McpServer.builder()
+            .name("jira-mcp")
+            .url("https://jira.internal.net/sse")
+            .credential("jira-api-token")
+            .deferLoading(true)
+            .build();
+
+        Agent agent = Agent.builder()
+            .id("agent-mcp-cred-test")
+            .baseAgent("gemini-3.5-flash")
+            .baseEnvironment("default")
+            .tools(mcpTool)
+            .build();
+
+        String json = objectMapper.writeValueAsString(agent);
+        assertTrue(json.contains("\"type\":\"mcp_server\""));
+        assertTrue(json.contains("\"credential\":\"jira-api-token\""));
+        assertTrue(json.contains("\"defer_loading\":true"));
+        assertFalse(json.contains("\"headers\""));
+        assertFalse(json.contains("\"allowed_tools\""));
+
+        Agent deserialized = objectMapper.readValue(json, Agent.class);
+        assertEquals(1, deserialized.tools().size());
+        AgentTool.McpServer parsed = assertInstanceOf(AgentTool.McpServer.class, deserialized.tools().get(0));
+        assertEquals("mcp_server", parsed.type());
+        assertEquals("jira-mcp", parsed.name());
+        assertEquals("https://jira.internal.net/sse", parsed.url());
+        assertEquals("jira-api-token", parsed.credential());
+        assertEquals(Boolean.TRUE, parsed.deferLoading());
+        assertNull(parsed.headers());
+        assertNull(parsed.allowedTools());
+    }
+
+    @Test
+    void agentMcpServerConvenienceConstructorsAndDefaultType() throws Exception {
+        AgentTool.McpServer withCred = new AgentTool.McpServer("slack-mcp", "https://slack.internal/mcp", "slack-token");
+        assertEquals("mcp_server", withCred.type());
+        assertEquals("slack-mcp", withCred.name());
+        assertEquals("https://slack.internal/mcp", withCred.url());
+        assertEquals("slack-token", withCred.credential());
+        assertNull(withCred.deferLoading());
+
+        AgentTool.McpServer nullType = new AgentTool.McpServer(null, "default-type-mcp", "https://example.com/mcp", null, null, "cred-1", null);
+        assertEquals("mcp_server", nullType.type());
+
+        String json = objectMapper.writeValueAsString(withCred);
+        assertTrue(json.contains("\"credential\":\"slack-token\""));
+        assertFalse(json.contains("\"defer_loading\""));
+    }
 }

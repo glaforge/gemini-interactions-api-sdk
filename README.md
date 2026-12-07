@@ -945,8 +945,14 @@ Credential slackCred = client.createCredential(Credential.environmentVariable("s
     .trustedDomains("*.slack.com", "slack.com")
     .build()));
 
-// 4. Reference credentials in MCP Tools
+// 4. Reference credentials in MCP Tools (both Tool.McpServer and AgentTool.McpServer)
 Tool.McpServer mcpTool = Tool.McpServer.builder()
+    .name("jira-tool")
+    .url("https://jira.internal.net/sse")
+    .credential("jira-api-token")
+    .build();
+
+AgentTool.McpServer agentMcpTool = AgentTool.McpServer.builder()
     .name("jira-tool")
     .url("https://jira.internal.net/sse")
     .credential("jira-api-token")
