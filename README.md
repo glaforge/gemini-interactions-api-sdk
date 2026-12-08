@@ -522,6 +522,91 @@ interaction.steps().forEach(step -> {
 });
 ```
 
+### Precision Image Generation & Editing (Nano Banana 3)
+
+With **Gemini Nano Banana 3** (`ModelOption.GEMINI_NANO_BANANA_3`, `"gemini-nano-banana-3"`), you can generate native transparent RGBA PNGs, upscale directly to `2K`/`4K`/`8K`, generate editable layered SVGs (`image/svg+xml` + PNG preview), perform hard mask-based editing, decompose scenes into layers, and request multiple response modalities:
+
+```java
+import io.github.glaforge.gemini.interactions.model.Config.AspectRatio;
+import io.github.glaforge.gemini.interactions.model.Config.GenerationConfig;
+import io.github.glaforge.gemini.interactions.model.Config.ImageBackground;
+import io.github.glaforge.gemini.interactions.model.Config.ImageConfig;
+import io.github.glaforge.gemini.interactions.model.Config.ImageResponseFormat;
+import io.github.glaforge.gemini.interactions.model.Config.ImageSize;
+import io.github.glaforge.gemini.interactions.model.Config.TextResponseFormat;
+import io.github.glaforge.gemini.interactions.model.Content.ImageContent;
+import io.github.glaforge.gemini.interactions.model.Content.TextContent;
+import io.github.glaforge.gemini.interactions.model.Interaction;
+import io.github.glaforge.gemini.interactions.model.InteractionParams.ModelInteractionParams;
+import io.github.glaforge.gemini.interactions.model.ModelOption;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+// 1. Native alpha transparency (RGBA PNG)
+Interaction sticker = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input("A brass steampunk compass game icon on a transparent background")
+    .responseFormat(ImageResponseFormat.builder()
+        .background(ImageBackground.TRANSPARENT)
+        .mimeType(ImageContent.IMAGE_PNG)
+        .imageSize(ImageSize.SIZE_2K)
+        .aspectRatio(AspectRatio.RATIO_1_1)
+        .build())
+    .build());
+Files.write(Path.of("compass_icon.png"), sticker.outputImage().data());
+
+// 2. Direct upsampling to 8K
+Interaction upscaled = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input(new ImageContent(inputBytes, ImageContent.IMAGE_JPEG))
+    .generationConfig(GenerationConfig.builder()
+        .imageConfig(ImageConfig.upscale())
+        .build())
+    .responseFormat(ImageResponseFormat.builder()
+        .imageSize(ImageSize.SIZE_8K)
+        .mimeType(ImageContent.IMAGE_PNG)
+        .build())
+    .build());
+
+// 3. Layered SVG generation (returns editable image/svg+xml + PNG preview)
+Interaction layered = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input("Mid-century modern jazz festival poster with bold title 'PARIS JAZZ 2026'")
+    .generationConfig(GenerationConfig.builder()
+        .imageConfig(ImageConfig.svgLayering())
+        .build())
+    .responseFormat(ImageResponseFormat.builder()
+        .aspectRatio(AspectRatio.RATIO_3_4)
+        .imageSize(ImageSize.SIZE_2K)
+        .build())
+    .build());
+ImageContent svg = layered.outputSvg(); // or iterate layered.outputImages()
+
+// 4. Hard mask-based editing (white mask pixels = edit region)
+Interaction edited = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input(
+        ImageContent.baseImage(baseImageBytes, ImageContent.IMAGE_PNG),
+        ImageContent.mask(binaryMaskBytes, ImageContent.IMAGE_PNG),
+        new TextContent("Replace the mug inside the masked area with a matte terracotta mug.")
+    )
+    .responseFormat(ImageResponseFormat.builder()
+        .mimeType(ImageContent.IMAGE_PNG)
+        .imageSize(ImageSize.SIZE_2K)
+        .build())
+    .build());
+
+// 5. Multi-modality response_format (text + image)
+Interaction illustrated = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input("Write a short poem about a starry night and illustrate it.")
+    .responseFormat(
+        new TextResponseFormat(),
+        ImageResponseFormat.builder().aspectRatio(AspectRatio.RATIO_16_9).build()
+    )
+    .build());
+```
+
 ### Audio Output, Voice Design & Speech Synthesis
 
 With Gemini 3.8 TTS models (`gemini-3.8-flash-tts` and `gemini-3.8-flash-lite-tts`), you can synthesize high-fidelity audio with turn-level delivery styles, conversational cadence, and custom designed or cloned vocal personas:

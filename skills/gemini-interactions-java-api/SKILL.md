@@ -104,6 +104,72 @@ if (image != null) {
 }
 ```
 
+### Precision Image Generation & Editing (Nano Banana 3)
+
+Use `ModelOption.GEMINI_NANO_BANANA_3` (`"gemini-nano-banana-3"`) for native alpha transparency (`ImageBackground.TRANSPARENT` + `image/png`), direct upsampling up to `8K` (`ImageConfig.upscale()` + `ImageSize.SIZE_8K`), layered SVG output (`ImageConfig.svgLayering()` + `interaction.outputSvg()` / `interaction.outputImages()`), hard mask-based editing (`ImageContent.baseImage(...)` + `ImageContent.mask(...)`), multi-layer decomposition, and multi-format `responseFormat(new TextResponseFormat(), ImageResponseFormat...)`:
+
+```java
+import io.github.glaforge.gemini.interactions.model.Config.AspectRatio;
+import io.github.glaforge.gemini.interactions.model.Config.GenerationConfig;
+import io.github.glaforge.gemini.interactions.model.Config.ImageBackground;
+import io.github.glaforge.gemini.interactions.model.Config.ImageConfig;
+import io.github.glaforge.gemini.interactions.model.Config.ImageResponseFormat;
+import io.github.glaforge.gemini.interactions.model.Config.ImageSize;
+import io.github.glaforge.gemini.interactions.model.Content.ImageContent;
+import io.github.glaforge.gemini.interactions.model.Content.TextContent;
+import io.github.glaforge.gemini.interactions.model.Interaction;
+import io.github.glaforge.gemini.interactions.model.InteractionParams.ModelInteractionParams;
+import io.github.glaforge.gemini.interactions.model.ModelOption;
+
+// Transparent RGBA PNG asset
+Interaction transparent = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input("A die-cut rocket sticker on a transparent background")
+    .responseFormat(ImageResponseFormat.builder()
+        .background(ImageBackground.TRANSPARENT)
+        .mimeType(ImageContent.IMAGE_PNG)
+        .imageSize(ImageSize.SIZE_2K)
+        .build())
+    .build());
+
+// Direct 8K upsampling
+Interaction upscaled = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input(new ImageContent(inputBytes, ImageContent.IMAGE_JPEG))
+    .generationConfig(GenerationConfig.builder().imageConfig(ImageConfig.upscale()).build())
+    .responseFormat(ImageResponseFormat.builder()
+        .imageSize(ImageSize.SIZE_8K)
+        .mimeType(ImageContent.IMAGE_PNG)
+        .build())
+    .build());
+
+// Layered SVG generation (image/svg+xml + PNG preview)
+Interaction layeredSvg = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input("Geometric poster with live editable headline")
+    .generationConfig(GenerationConfig.builder().imageConfig(ImageConfig.svgLayering()).build())
+    .responseFormat(ImageResponseFormat.builder()
+        .aspectRatio(AspectRatio.RATIO_3_4)
+        .imageSize(ImageSize.SIZE_2K)
+        .build())
+    .build());
+ImageContent svg = layeredSvg.outputSvg();
+
+// Hard mask-based editing
+Interaction maskedEdit = client.create(ModelInteractionParams.builder()
+    .model(ModelOption.GEMINI_NANO_BANANA_3)
+    .input(
+        ImageContent.baseImage(baseBytes, ImageContent.IMAGE_PNG),
+        ImageContent.mask(maskBytes, ImageContent.IMAGE_PNG),
+        new TextContent("Replace the masked object with a vintage brass lamp.")
+    )
+    .responseFormat(ImageResponseFormat.builder()
+        .mimeType(ImageContent.IMAGE_PNG)
+        .imageSize(ImageSize.SIZE_2K)
+        .build())
+    .build());
+```
+
 ### Multimodal Video Generation (Gemini Omni Flash)
 
 Generate videos and extract the video data.

@@ -420,6 +420,8 @@ public sealed interface Events permits
         @JsonProperty("google_maps_result") GOOGLE_MAPS_RESULT("google_maps_result"),
         /** Text annotation delta. */
         @JsonProperty("text_annotation_delta") TEXT_ANNOTATION_DELTA("text_annotation_delta"),
+        /** Image annotation delta. */
+        @JsonProperty("image_annotation_delta") IMAGE_ANNOTATION_DELTA("image_annotation_delta"),
         /** Processing call delta. */
         @JsonProperty("processing_call") PROCESSING_CALL("processing_call"),
         /** Processing result delta. */
@@ -487,6 +489,7 @@ public sealed interface Events permits
         @JsonSubTypes.Type(value = GoogleMapsCallDelta.class, name = "google_maps_call"),
         @JsonSubTypes.Type(value = GoogleMapsResultDelta.class, name = "google_maps_result"),
         @JsonSubTypes.Type(value = TextAnnotationDelta.class, name = "text_annotation_delta"),
+        @JsonSubTypes.Type(value = ImageAnnotationDelta.class, name = "image_annotation_delta"),
         @JsonSubTypes.Type(value = ProcessingCallDelta.class, name = "processing_call"),
         @JsonSubTypes.Type(value = ProcessingResultDelta.class, name = "processing_result"),
         @JsonSubTypes.Type(value = ToolSearchCallDelta.class, name = "tool_search_call"),
@@ -504,7 +507,8 @@ public sealed interface Events permits
         McpServerToolCallDelta, McpServerToolResultDelta,
         FileSearchCallDelta, FileSearchResultDelta,
         GoogleMapsCallDelta, GoogleMapsResultDelta,
-        TextAnnotationDelta, ProcessingCallDelta, ProcessingResultDelta,
+        TextAnnotationDelta, ImageAnnotationDelta,
+        ProcessingCallDelta, ProcessingResultDelta,
         ToolSearchCallDelta, ToolSearchResultDelta,
         RetrievalCallDelta, RetrievalResultDelta, UnknownDelta {
         /**
@@ -527,11 +531,28 @@ public sealed interface Events permits
     /**
      * Delta for text annotation.
      *
-     * @param type        The type of delta ("text_annotation").
+     * @param type        The type of delta ("text_annotation_delta").
      * @param annotations List of annotations.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record TextAnnotationDelta(DeltaType type, List<Content.Annotation> annotations) implements Delta {}
+
+    /**
+     * Delta for image annotation (e.g. grounding URL citations on generated images).
+     *
+     * @param type        The type of delta ({@link DeltaType#IMAGE_ANNOTATION_DELTA}).
+     * @param annotations List of image annotations.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ImageAnnotationDelta(DeltaType type, List<Content.ImageAnnotation> annotations) implements Delta {
+        /** Compact constructor defaulting {@code type} to {@link DeltaType#IMAGE_ANNOTATION_DELTA}. */
+        public ImageAnnotationDelta {
+            if (type == null) {
+                type = DeltaType.IMAGE_ANNOTATION_DELTA;
+            }
+        }
+    }
 
     /**
      * Delta for image content.

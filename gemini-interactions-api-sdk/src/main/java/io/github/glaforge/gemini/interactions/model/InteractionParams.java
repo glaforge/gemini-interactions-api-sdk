@@ -431,6 +431,28 @@ public class InteractionParams {
             }
 
             /**
+             * Sets multiple response formats (e.g. requesting both text and image outputs).
+             *
+             * @param responseFormats The list of response formats.
+             * @return This builder.
+             */
+            public Builder responseFormat(List<Config.ResponseFormat> responseFormats) {
+                this.responseFormat = responseFormats != null ? new Config.ResponseFormatList(responseFormats) : null;
+                return this;
+            }
+
+            /**
+             * Sets multiple response formats (e.g. requesting both text and image outputs).
+             *
+             * @param responseFormats The response formats.
+             * @return This builder.
+             */
+            public Builder responseFormat(Config.ResponseFormat... responseFormats) {
+                this.responseFormat = responseFormats != null ? Config.ResponseFormatList.of(responseFormats) : null;
+                return this;
+            }
+
+            /**
              * Sets the response format using a Map representing a JSON schema.
              *
              * @param responseFormat The schema as a Map.
@@ -987,6 +1009,28 @@ public class InteractionParams {
              */
             public Builder responseFormat(Config.ResponseFormat responseFormat) {
                 this.responseFormat = responseFormat;
+                return this;
+            }
+
+            /**
+             * Sets multiple response formats (e.g. requesting both text and image outputs).
+             *
+             * @param responseFormats The list of response formats.
+             * @return This builder.
+             */
+            public Builder responseFormat(List<Config.ResponseFormat> responseFormats) {
+                this.responseFormat = responseFormats != null ? new Config.ResponseFormatList(responseFormats) : null;
+                return this;
+            }
+
+            /**
+             * Sets multiple response formats (e.g. requesting both text and image outputs).
+             *
+             * @param responseFormats The response formats.
+             * @return This builder.
+             */
+            public Builder responseFormat(Config.ResponseFormat... responseFormats) {
+                this.responseFormat = responseFormats != null ? Config.ResponseFormatList.of(responseFormats) : null;
                 return this;
             }
 

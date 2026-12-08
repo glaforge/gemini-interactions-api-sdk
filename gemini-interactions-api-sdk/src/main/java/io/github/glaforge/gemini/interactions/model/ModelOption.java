@@ -212,6 +212,8 @@ public final class ModelOption {
     public static final String GEMINI_FLASH_LITE_LATEST = "gemini-flash-lite-latest";
     /** Model option constant for Gemini Nano Banana 2.1. */
     public static final String GEMINI_NANO_BANANA_2_1 = "gemini-nano-banana-2.1";
+    /** Model option constant for Gemini Nano Banana 3 (native alpha transparency, layer decomposition, 8K upscaling, layered SVG, and hard mask editing). */
+    public static final String GEMINI_NANO_BANANA_3 = "gemini-nano-banana-3";
     /** Model option constant for Gemini Omni 1.1 Flash (routes to {@link #GEMINI_OMNI_1_2_FLASH} starting December 3, 2026). */
     public static final String GEMINI_OMNI_1_1_FLASH = "gemini-omni-1.1-flash";
     /** Model option constant for Gemini Omni 1.2 Flash. */

@@ -23,8 +23,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import io.github.glaforge.gemini.interactions.model.deserializer.ResponseFormatDeserializer;
+import io.github.glaforge.gemini.interactions.model.deserializer.ResponseFormatListSerializer;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /**
  * Configuration records for interactions.
@@ -50,7 +54,9 @@ public class Config {
      * @param frequencyPenalty The frequency penalty.
      * @param videoConfig      The video configuration.
      * @param transcriptionConfig Configuration for speech recognition (transcription).
+     * @param imageConfig      Configuration options for image generation and editing (e.g. {@code upscale}, {@code svg_layering}).
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GenerationConfig(
         @Deprecated Double temperature,
@@ -65,7 +71,8 @@ public class Config {
         @JsonProperty("presence_penalty") Double presencePenalty,
         @JsonProperty("frequency_penalty") Double frequencyPenalty,
         @JsonProperty("video_config") VideoConfig videoConfig,
-        @JsonProperty("transcription_config") TranscriptionConfig transcriptionConfig
+        @JsonProperty("transcription_config") TranscriptionConfig transcriptionConfig,
+        @JsonProperty("image_config") ImageConfig imageConfig
     ) {
         /**
          * Returns the structured speech configuration.
@@ -76,6 +83,44 @@ public class Config {
         public SpeechConfiguration structuredSpeechConfig() {
             return speechConfig;
         }
+
+        /**
+         * Backward-compatible constructor without {@code imageConfig}.
+         *
+         * @param temperature         The temperature.
+         * @param topP                The topP value.
+         * @param seed                The seed.
+         * @param stopSequences       The stop sequences.
+         * @param toolChoice          The tool choice configuration.
+         * @param thinkingLevel       The thinking level.
+         * @param thinkingSummaries   The thinking summaries.
+         * @param maxOutputTokens     The max output tokens.
+         * @param speechConfig        The speech config.
+         * @param presencePenalty     The presence penalty.
+         * @param frequencyPenalty    The frequency penalty.
+         * @param videoConfig         The video config.
+         * @param transcriptionConfig The transcription config.
+         */
+        public GenerationConfig(
+            Double temperature,
+            Double topP,
+            Integer seed,
+            List<String> stopSequences,
+            ToolChoiceConfiguration toolChoice,
+            ThinkingLevel thinkingLevel,
+            ThinkingSummaries thinkingSummaries,
+            Integer maxOutputTokens,
+            SpeechConfiguration speechConfig,
+            Double presencePenalty,
+            Double frequencyPenalty,
+            VideoConfig videoConfig,
+            TranscriptionConfig transcriptionConfig
+        ) {
+            this(temperature, topP, seed, stopSequences, toolChoice,
+                thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig,
+                presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, null);
+        }
+
         /**
          * Backward-compatible constructor accepting {@link Tool.ToolChoiceConfig}.
          *
@@ -109,7 +154,7 @@ public class Config {
             TranscriptionConfig transcriptionConfig
         ) {
             this(temperature, topP, seed, stopSequences, toolChoice != null ? ToolChoiceConfiguration.of(toolChoice) : null,
-                thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig, presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig);
+                thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig, presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, null);
         }
 
         /**
@@ -144,6 +189,7 @@ public class Config {
             private Double frequencyPenalty;
             private VideoConfig videoConfig;
             private TranscriptionConfig transcriptionConfig;
+            private ImageConfig imageConfig;
 
             /** Creates a new Builder. */
             public Builder() {}
@@ -313,6 +359,14 @@ public class Config {
             public Builder transcriptionConfig(TranscriptionConfig transcriptionConfig) { this.transcriptionConfig = transcriptionConfig; return this; }
 
             /**
+             * Sets image config (e.g. {@link ImageConfig#upscale()}, {@link ImageConfig#svgLayering()}).
+             *
+             * @param imageConfig Image config.
+             * @return This builder.
+             */
+            public Builder imageConfig(ImageConfig imageConfig) { this.imageConfig = imageConfig; return this; }
+
+            /**
              * Builds the GenerationConfig.
              *
              * @return The GenerationConfig.
@@ -321,7 +375,7 @@ public class Config {
                 return new GenerationConfig(
                     temperature, topP, seed, stopSequences, toolChoice,
                     thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig,
-                    presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig
+                    presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, imageConfig
                 );
             }
         }
@@ -536,20 +590,10 @@ public class Config {
 
     /**
      * Sealed interface for response formats.
+     * Supports both single format objects and multi-format arrays via {@link ResponseFormatList}.
      */
-    @JsonTypeInfo(
-        use = JsonTypeInfo.Id.NAME,
-        include = JsonTypeInfo.As.EXISTING_PROPERTY,
-        property = "type",
-        visible = true
-    )
-    @JsonSubTypes({
-        @JsonSubTypes.Type(value = TextResponseFormat.class, name = "text"),
-        @JsonSubTypes.Type(value = ImageResponseFormat.class, name = "image"),
-        @JsonSubTypes.Type(value = AudioResponseFormat.class, name = "audio"),
-        @JsonSubTypes.Type(value = VideoResponseFormat.class, name = "video")
-    })
-    public sealed interface ResponseFormat permits TextResponseFormat, ImageResponseFormat, AudioResponseFormat, VideoResponseFormat {
+    @JsonDeserialize(using = ResponseFormatDeserializer.class)
+    public sealed interface ResponseFormat permits TextResponseFormat, ImageResponseFormat, AudioResponseFormat, VideoResponseFormat, ResponseFormatList {
         /**
          * Returns the type.
          * @return the type.
@@ -558,36 +602,221 @@ public class Config {
     }
 
     /**
+     * Represents an array of multiple {@link ResponseFormat} entries (for example,
+     * requesting both text and image outputs in a single interaction).
+     *
+     * @param formats The list of response formats.
+     */
+    @JsonSerialize(using = ResponseFormatListSerializer.class)
+    public record ResponseFormatList(
+        List<ResponseFormat> formats
+    ) implements ResponseFormat {
+        /** Compact constructor making a defensive copy when non-null. */
+        public ResponseFormatList {
+            if (formats != null) {
+                formats = List.copyOf(formats);
+            }
+        }
+
+        /**
+         * Creates a {@link ResponseFormatList} from varargs formats.
+         *
+         * @param formats The response formats.
+         * @return A {@link ResponseFormatList}.
+         */
+        public static ResponseFormatList of(ResponseFormat... formats) {
+            return new ResponseFormatList(List.of(formats));
+        }
+
+        @Override
+        @JsonIgnore
+        public String type() {
+            return "list";
+        }
+    }
+
+    /**
      * Configuration for text output format.
      *
-     * @param type     The type of format.
+     * @param type     The type of format ({@code "text"}).
      * @param mimeType The MIME type.
      * @param schema   The JSON schema.
      */
+    @JsonDeserialize
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TextResponseFormat(
         String type,
         @JsonProperty("mime_type") String mimeType,
         Map<String, Object> schema
-    ) implements ResponseFormat {}
+    ) implements ResponseFormat {
+        /** Compact constructor defaulting {@code type} to {@code "text"}. */
+        public TextResponseFormat {
+            if (type == null) {
+                type = "text";
+            }
+        }
+
+        /** Creates a {@link TextResponseFormat} with default type {@code "text"}. */
+        public TextResponseFormat() {
+            this("text", null, null);
+        }
+    }
+
+    /**
+     * Background transparency mode for generated images.
+     */
+    public enum ImageBackground {
+        /** Let the model choose based on the prompt and input images. */
+        @JsonProperty("auto") AUTO,
+        /** Generate an opaque background. */
+        @JsonProperty("opaque") OPAQUE,
+        /** Generate a transparent RGBA background (requires {@code image/png}). */
+        @JsonProperty("transparent") TRANSPARENT
+    }
 
     /**
      * Configuration for image output format.
      *
-     * @param type        The type of format.
-     * @param mimeType    The MIME type.
-     * @param delivery    The delivery method.
+     * @param type        The type of format ({@code "image"}).
+     * @param mimeType    The MIME type (e.g. {@code "image/png"}, {@code "image/jpeg"}).
+     * @param delivery    The delivery mode ({@code "inline"} or {@code "uri"}).
      * @param aspectRatio The aspect ratio.
-     * @param imageSize   The image size.
+     * @param imageSize   The image size ({@code 512}, {@code 1K}, {@code 2K}, {@code 4K}, {@code 8K}).
+     * @param background  Background transparency mode ({@code auto}, {@code opaque}, {@code transparent}).
+     * @param gcsUri      Optional Cloud Storage URI to write the image output to (for Vertex AI URI delivery).
      */
+    @JsonDeserialize
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ImageResponseFormat(
         String type,
         @JsonProperty("mime_type") String mimeType,
         String delivery,
         @JsonProperty("aspect_ratio") AspectRatio aspectRatio,
-        @JsonProperty("image_size") ImageSize imageSize
-    ) implements ResponseFormat {}
+        @JsonProperty("image_size") ImageSize imageSize,
+        @JsonProperty("background") ImageBackground background,
+        @JsonProperty("gcs_uri") String gcsUri
+    ) implements ResponseFormat {
+        /** Compact constructor defaulting {@code type} to {@code "image"}. */
+        public ImageResponseFormat {
+            if (type == null) {
+                type = "image";
+            }
+        }
+
+        /** Creates an {@link ImageResponseFormat} with default type {@code "image"}. */
+        public ImageResponseFormat() {
+            this("image", null, null, null, null, null, null);
+        }
+
+        /**
+         * Backward-compatible constructor without {@code background} and {@code gcsUri}.
+         *
+         * @param type        The type of format.
+         * @param mimeType    The MIME type.
+         * @param delivery    The delivery method.
+         * @param aspectRatio The aspect ratio.
+         * @param imageSize   The image size.
+         */
+        public ImageResponseFormat(
+            String type,
+            String mimeType,
+            String delivery,
+            AspectRatio aspectRatio,
+            ImageSize imageSize
+        ) {
+            this(type, mimeType, delivery, aspectRatio, imageSize, null, null);
+        }
+
+        /**
+         * Returns a new builder for {@link ImageResponseFormat}.
+         *
+         * @return A new builder.
+         */
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        /** Builder for {@link ImageResponseFormat}. */
+        public static class Builder {
+            private String type = "image";
+            private String mimeType;
+            private String delivery;
+            private AspectRatio aspectRatio;
+            private ImageSize imageSize;
+            private ImageBackground background;
+            private String gcsUri;
+
+            /** Creates a new Builder. */
+            public Builder() {}
+
+            /**
+             * Sets the format type (defaults to {@code "image"}).
+             *
+             * @param type The type.
+             * @return This builder.
+             */
+            public Builder type(String type) { this.type = type; return this; }
+
+            /**
+             * Sets the MIME type (e.g. {@code "image/png"}, {@code "image/jpeg"}).
+             *
+             * @param mimeType The MIME type.
+             * @return This builder.
+             */
+            public Builder mimeType(String mimeType) { this.mimeType = mimeType; return this; }
+
+            /**
+             * Sets the delivery mode ({@code "inline"} or {@code "uri"}).
+             *
+             * @param delivery The delivery mode.
+             * @return This builder.
+             */
+            public Builder delivery(String delivery) { this.delivery = delivery; return this; }
+
+            /**
+             * Sets the output aspect ratio.
+             *
+             * @param aspectRatio The aspect ratio.
+             * @return This builder.
+             */
+            public Builder aspectRatio(AspectRatio aspectRatio) { this.aspectRatio = aspectRatio; return this; }
+
+            /**
+             * Sets the output image size ({@code 1K}, {@code 2K}, {@code 4K}, {@code 8K}, {@code 512}).
+             *
+             * @param imageSize The image size.
+             * @return This builder.
+             */
+            public Builder imageSize(ImageSize imageSize) { this.imageSize = imageSize; return this; }
+
+            /**
+             * Sets the background transparency mode ({@link ImageBackground#AUTO}, {@link ImageBackground#OPAQUE}, {@link ImageBackground#TRANSPARENT}).
+             *
+             * @param background The background mode.
+             * @return This builder.
+             */
+            public Builder background(ImageBackground background) { this.background = background; return this; }
+
+            /**
+             * Sets the Cloud Storage URI for URI-based output delivery (Vertex AI).
+             *
+             * @param gcsUri The GCS URI.
+             * @return This builder.
+             */
+            public Builder gcsUri(String gcsUri) { this.gcsUri = gcsUri; return this; }
+
+            /**
+             * Builds the {@link ImageResponseFormat}.
+             *
+             * @return The {@link ImageResponseFormat}.
+             */
+            public ImageResponseFormat build() {
+                return new ImageResponseFormat(type, mimeType, delivery, aspectRatio, imageSize, background, gcsUri);
+            }
+        }
+    }
 
     /**
      * Configuration for audio output format.
@@ -598,6 +827,8 @@ public class Config {
      * @param sampleRate The sample rate.
      * @param bitRate    The bit rate.
      */
+    @JsonDeserialize
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record AudioResponseFormat(
         String type,
@@ -605,7 +836,14 @@ public class Config {
         String delivery,
         @JsonProperty("sample_rate") Integer sampleRate,
         @JsonProperty("bit_rate") Integer bitRate
-    ) implements ResponseFormat {}
+    ) implements ResponseFormat {
+        /** Compact constructor defaulting {@code type} to {@code "audio"}. */
+        public AudioResponseFormat {
+            if (type == null) {
+                type = "audio";
+            }
+        }
+    }
 
     /**
      * Configuration for video output format.
@@ -617,6 +855,8 @@ public class Config {
      * @param delivery    Delivery mode for the video output ("URI", "INLINE").
      * @param duration    Duration for the video output (e.g. "5s", "10s").
      */
+    @JsonDeserialize
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record VideoResponseFormat(
         String type,
@@ -626,6 +866,13 @@ public class Config {
         String delivery,
         String duration
     ) implements ResponseFormat {
+        /** Compact constructor defaulting {@code type} to {@code "video"}. */
+        public VideoResponseFormat {
+            if (type == null) {
+                type = "video";
+            }
+        }
+
         /** Creates a VideoResponseFormat with default type. */
         public VideoResponseFormat() {
             this("video", null, null, null, null, null);
@@ -770,8 +1017,160 @@ public class Config {
         @JsonProperty("2K") SIZE_2K,
         /** 4K. */
         @JsonProperty("4K") SIZE_4K,
+        /** 8K. */
+        @JsonProperty("8K") SIZE_8K,
         /** 512. */
         @JsonProperty("512") SIZE_512
+    }
+
+    /**
+     * Optional task for {@link ImageConfig}.
+     */
+    public enum ImageConfigTask {
+        /** Direct upsampling to 2K, 4K, or 8K while preserving composition and aspect ratio. */
+        @JsonProperty("upscale") UPSCALE,
+        /** Layered SVG generation returning editable {@code image/svg+xml} plus a flattened PNG preview. */
+        @JsonProperty("svg_layering") SVG_LAYERING
+    }
+
+    /**
+     * Controls whether the model can generate images of people (Vertex AI).
+     */
+    public enum PersonGeneration {
+        /** Allow generating images of all people. */
+        @JsonProperty("allow_all") ALLOW_ALL,
+        /** Allow generating images of adults only. */
+        @JsonProperty("allow_adult") ALLOW_ADULT,
+        /** Disallow generating images of people. */
+        @JsonProperty("allow_none") ALLOW_NONE
+    }
+
+    /**
+     * Controls whether the model can generate images of prominent people (Vertex AI).
+     */
+    public enum ProminentPeople {
+        /** Allow generating images of prominent people. */
+        @JsonProperty("allow") ALLOW,
+        /** Block generating images of prominent people. */
+        @JsonProperty("block") BLOCK
+    }
+
+    /**
+     * Configuration for image interactions (such as direct upsampling via {@code task: "upscale"}
+     * or layered SVG generation via {@code task: "svg_layering"}).
+     *
+     * @param aspectRatio      Optional aspect ratio for generated images.
+     * @param imageSize        Optional image size for generated images.
+     * @param personGeneration Controls whether the model can generate images of people (Vertex AI).
+     * @param prominentPeople  Controls whether the model can generate images of prominent people (Vertex AI).
+     * @param task             Optional image task ({@link ImageConfigTask#UPSCALE} or {@link ImageConfigTask#SVG_LAYERING}).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ImageConfig(
+        @JsonProperty("aspect_ratio") AspectRatio aspectRatio,
+        @JsonProperty("image_size") ImageSize imageSize,
+        @JsonProperty("person_generation") PersonGeneration personGeneration,
+        @JsonProperty("prominent_people") ProminentPeople prominentPeople,
+        @JsonProperty("task") ImageConfigTask task
+    ) {
+        /**
+         * Creates an {@link ImageConfig} configured with the given task.
+         *
+         * @param task The image task.
+         * @return An {@link ImageConfig}.
+         */
+        public static ImageConfig ofTask(ImageConfigTask task) {
+            return new ImageConfig(null, null, null, null, task);
+        }
+
+        /**
+         * Creates an {@link ImageConfig} for direct image upsampling ({@code task: "upscale"}).
+         *
+         * @return An {@link ImageConfig} with {@link ImageConfigTask#UPSCALE}.
+         */
+        public static ImageConfig upscale() {
+            return ofTask(ImageConfigTask.UPSCALE);
+        }
+
+        /**
+         * Creates an {@link ImageConfig} for layered SVG generation ({@code task: "svg_layering"}).
+         *
+         * @return An {@link ImageConfig} with {@link ImageConfigTask#SVG_LAYERING}.
+         */
+        public static ImageConfig svgLayering() {
+            return ofTask(ImageConfigTask.SVG_LAYERING);
+        }
+
+        /**
+         * Returns a new builder for {@link ImageConfig}.
+         *
+         * @return A new builder.
+         */
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        /** Builder for {@link ImageConfig}. */
+        public static class Builder {
+            private AspectRatio aspectRatio;
+            private ImageSize imageSize;
+            private PersonGeneration personGeneration;
+            private ProminentPeople prominentPeople;
+            private ImageConfigTask task;
+
+            /** Creates a new Builder. */
+            public Builder() {}
+
+            /**
+             * Sets the aspect ratio.
+             *
+             * @param aspectRatio The aspect ratio.
+             * @return This builder.
+             */
+            public Builder aspectRatio(AspectRatio aspectRatio) { this.aspectRatio = aspectRatio; return this; }
+
+            /**
+             * Sets the image size.
+             *
+             * @param imageSize The image size.
+             * @return This builder.
+             */
+            public Builder imageSize(ImageSize imageSize) { this.imageSize = imageSize; return this; }
+
+            /**
+             * Sets the person generation control (Vertex AI).
+             *
+             * @param personGeneration The person generation setting.
+             * @return This builder.
+             */
+            public Builder personGeneration(PersonGeneration personGeneration) { this.personGeneration = personGeneration; return this; }
+
+            /**
+             * Sets the prominent people control (Vertex AI).
+             *
+             * @param prominentPeople The prominent people setting.
+             * @return This builder.
+             */
+            public Builder prominentPeople(ProminentPeople prominentPeople) { this.prominentPeople = prominentPeople; return this; }
+
+            /**
+             * Sets the image task ({@link ImageConfigTask#UPSCALE} or {@link ImageConfigTask#SVG_LAYERING}).
+             *
+             * @param task The image task.
+             * @return This builder.
+             */
+            public Builder task(ImageConfigTask task) { this.task = task; return this; }
+
+            /**
+             * Builds the {@link ImageConfig}.
+             *
+             * @return The {@link ImageConfig}.
+             */
+            public ImageConfig build() {
+                return new ImageConfig(aspectRatio, imageSize, personGeneration, prominentPeople, task);
+            }
+        }
     }
 
     /**

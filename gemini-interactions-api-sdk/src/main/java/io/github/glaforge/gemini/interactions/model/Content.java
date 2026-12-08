@@ -153,22 +153,45 @@ public sealed interface Content permits
     }
 
     /**
-     * URL citation annotation.
+     * URL citation annotation for text or image grounding.
      *
-     * @param type       The type.
-     * @param startIndex The start index.
-     * @param endIndex   The end index.
+     * @param type       The type ({@code "url_citation"}).
+     * @param startIndex The start index (for text citations).
+     * @param endIndex   The end index (for text citations).
      * @param url        The URL.
      * @param title      The title.
+     * @param imageUrl   The URL of the image from the source used for grounding.
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     record UrlCitation(
         String type,
         @JsonProperty("start_index") Integer startIndex,
         @JsonProperty("end_index") Integer endIndex,
         String url,
-        String title
-    ) implements Annotation {}
+        String title,
+        @JsonProperty("image_url") String imageUrl
+    ) implements Annotation, ImageAnnotation {
+        /** Compact constructor defaulting {@code type} to {@code "url_citation"}. */
+        public UrlCitation {
+            if (type == null) {
+                type = "url_citation";
+            }
+        }
+
+        /**
+         * Backward-compatible constructor without {@code imageUrl}.
+         *
+         * @param type       The type.
+         * @param startIndex The start index.
+         * @param endIndex   The end index.
+         * @param url        The URL.
+         * @param title      The title.
+         */
+        public UrlCitation(String type, Integer startIndex, Integer endIndex, String url, String title) {
+            this(type, startIndex, endIndex, url, title, null);
+        }
+    }
 
     /**
      * File citation annotation.
@@ -328,22 +351,154 @@ public sealed interface Content permits
     ) {}
 
     /**
+     * Metadata or citation annotation attached to an {@link ImageContent}.
+     */
+    @JsonTypeInfo(
+        use = JsonTypeInfo.Id.NAME,
+        include = JsonTypeInfo.As.EXISTING_PROPERTY,
+        property = "type",
+        visible = true,
+        defaultImpl = Content.UnknownImageAnnotation.class
+    )
+    @JsonSubTypes({
+        @JsonSubTypes.Type(value = Content.ImageMetadata.class, name = "image_metadata"),
+        @JsonSubTypes.Type(value = Content.UrlCitation.class, name = "url_citation")
+    })
+    sealed interface ImageAnnotation permits ImageMetadata, UrlCitation, UnknownImageAnnotation {
+        /**
+         * Returns the type of image annotation.
+         *
+         * @return The annotation type.
+         */
+        String type();
+    }
+
+    /**
+     * Describes how the model uses an input image (e.g. for hard mask-based editing).
+     */
+    enum ImageReferenceType {
+        /** The base image to be edited. */
+        @JsonProperty("base_image") BASE_IMAGE,
+        /** A matching-size binary PNG mask where white marks the area to edit. */
+        @JsonProperty("mask") MASK
+    }
+
+    /**
+     * Metadata annotation describing how the model uses an input image.
+     *
+     * @param type          The annotation type ({@code "image_metadata"}).
+     * @param referenceType How the model uses this image ({@link ImageReferenceType#BASE_IMAGE} or {@link ImageReferenceType#MASK}).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ImageMetadata(
+        String type,
+        @JsonProperty("reference_type") ImageReferenceType referenceType
+    ) implements ImageAnnotation {
+        /** Compact constructor defaulting {@code type} to {@code "image_metadata"}. */
+        public ImageMetadata {
+            if (type == null) {
+                type = "image_metadata";
+            }
+        }
+
+        /**
+         * Creates an {@link ImageMetadata} annotation with the given reference type.
+         *
+         * @param referenceType How the model uses this image.
+         */
+        public ImageMetadata(ImageReferenceType referenceType) {
+            this("image_metadata", referenceType);
+        }
+
+        /**
+         * Creates an {@link ImageMetadata} annotation marking an image as the base image for masked editing.
+         *
+         * @return An {@link ImageMetadata} with {@link ImageReferenceType#BASE_IMAGE}.
+         */
+        public static ImageMetadata baseImage() {
+            return new ImageMetadata(ImageReferenceType.BASE_IMAGE);
+        }
+
+        /**
+         * Creates an {@link ImageMetadata} annotation marking an image as a binary mask for masked editing.
+         *
+         * @return An {@link ImageMetadata} with {@link ImageReferenceType#MASK}.
+         */
+        public static ImageMetadata mask() {
+            return new ImageMetadata(ImageReferenceType.MASK);
+        }
+    }
+
+    /**
+     * Fallback representation for unrecognized image annotation types.
+     *
+     * @param type The raw annotation type.
+     * @param raw  Additional unrecognized properties.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record UnknownImageAnnotation(
+        String type,
+        @JsonAnySetter Map<String, Object> raw
+    ) implements ImageAnnotation {
+        /** Compact constructor ensuring {@code raw} is non-null. */
+        public UnknownImageAnnotation {
+            if (raw == null) {
+                raw = new HashMap<>();
+            }
+        }
+
+        /**
+         * Exposes unrecognized properties during serialization.
+         *
+         * @return Map of raw properties.
+         */
+        @JsonAnyGetter
+        public Map<String, Object> rawProperties() {
+            return raw;
+        }
+    }
+
+    /**
      * Content containing an image.
      *
-     * @param type       The type of content (must be "image").
-     * @param data       Base64 encoded image data.
-     * @param uri        URI of the image.
-     * @param mimeType   MIME type of the image.
-     * @param resolution Resolution of the image.
+     * @param type        The type of content (must be "image").
+     * @param data        Base64 encoded image data.
+     * @param uri         URI of the image.
+     * @param mimeType    MIME type of the image (e.g. {@code "image/png"}, {@code "image/jpeg"}, {@code "image/svg+xml"}).
+     * @param resolution  Resolution of the image.
+     * @param annotations Optional metadata or citation annotations (e.g. {@link ImageMetadata} for masked editing or {@link UrlCitation} for grounding).
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ImageContent(
         String type,
         byte[] data,
         String uri,
         @JsonProperty("mime_type") String mimeType,
-        Resolution resolution
+        Resolution resolution,
+        List<ImageAnnotation> annotations
     ) implements Content {
+        /** PNG image MIME type ({@code "image/png"}). */
+        public static final String IMAGE_PNG = "image/png";
+        /** JPEG image MIME type ({@code "image/jpeg"}). */
+        public static final String IMAGE_JPEG = "image/jpeg";
+        /** Layered SVG image MIME type ({@code "image/svg+xml"}). */
+        public static final String IMAGE_SVG_XML = "image/svg+xml";
+
+        /**
+         * Backward-compatible constructor without {@code annotations}.
+         *
+         * @param type       The type of content.
+         * @param data       Base64 encoded image data.
+         * @param uri        URI of the image.
+         * @param mimeType   MIME type of the image.
+         * @param resolution Resolution of the image.
+         */
+        public ImageContent(String type, byte[] data, String uri, String mimeType, Resolution resolution) {
+            this(type, data, uri, mimeType, resolution, null);
+        }
+
         /**
          * Creates a new ImageContent with default type "image".
          *
@@ -351,7 +506,7 @@ public sealed interface Content permits
          * @param mimeType The MIME type of the image.
          */
         public ImageContent(byte[] data, String mimeType) {
-            this("image", data, null, mimeType, null);
+            this("image", data, null, mimeType, null, null);
         }
 
         /**
@@ -362,7 +517,18 @@ public sealed interface Content permits
          * @param resolution The media resolution.
          */
         public ImageContent(byte[] data, String mimeType, Resolution resolution) {
-            this("image", data, null, mimeType, resolution);
+            this("image", data, null, mimeType, resolution, null);
+        }
+
+        /**
+         * Creates a new ImageContent from bytes, MIME type, and annotations.
+         *
+         * @param data        The image bytes.
+         * @param mimeType    The MIME type of the image.
+         * @param annotations Image metadata or citation annotations.
+         */
+        public ImageContent(byte[] data, String mimeType, List<ImageAnnotation> annotations) {
+            this("image", data, null, mimeType, null, annotations != null ? List.copyOf(annotations) : null);
         }
 
         /**
@@ -372,7 +538,7 @@ public sealed interface Content permits
          * @param mimeType The MIME type of the image.
          */
         public ImageContent(String uri, String mimeType) {
-            this("image", null, uri, mimeType, null);
+            this("image", null, uri, mimeType, null, null);
         }
 
         /**
@@ -383,12 +549,77 @@ public sealed interface Content permits
          * @param resolution The media resolution.
          */
         public ImageContent(String uri, String mimeType, Resolution resolution) {
-            this("image", null, uri, mimeType, resolution);
+            this("image", null, uri, mimeType, resolution, null);
+        }
+
+        /**
+         * Creates a new ImageContent from a URI, MIME type, and annotations.
+         *
+         * @param uri         The image URI.
+         * @param mimeType    The MIME type of the image.
+         * @param annotations Image metadata or citation annotations.
+         */
+        public ImageContent(String uri, String mimeType, List<ImageAnnotation> annotations) {
+            this("image", null, uri, mimeType, null, annotations != null ? List.copyOf(annotations) : null);
+        }
+
+        /**
+         * Creates an {@link ImageContent} annotated as a base image for hard mask-based editing.
+         *
+         * @param data     The base image bytes.
+         * @param mimeType The MIME type of the base image.
+         * @return An annotated {@link ImageContent}.
+         */
+        public static ImageContent baseImage(byte[] data, String mimeType) {
+            return new ImageContent(data, mimeType, List.of(ImageMetadata.baseImage()));
+        }
+
+        /**
+         * Creates an {@link ImageContent} from a URI annotated as a base image for hard mask-based editing.
+         *
+         * @param uri      The base image URI.
+         * @param mimeType The MIME type of the base image.
+         * @return An annotated {@link ImageContent}.
+         */
+        public static ImageContent baseImage(String uri, String mimeType) {
+            return new ImageContent(uri, mimeType, List.of(ImageMetadata.baseImage()));
+        }
+
+        /**
+         * Creates an {@link ImageContent} annotated as a binary PNG mask for hard mask-based editing.
+         *
+         * @param data     The binary mask bytes.
+         * @param mimeType The MIME type of the mask (typically {@code "image/png"}).
+         * @return An annotated {@link ImageContent}.
+         */
+        public static ImageContent mask(byte[] data, String mimeType) {
+            return new ImageContent(data, mimeType, List.of(ImageMetadata.mask()));
+        }
+
+        /**
+         * Creates an {@link ImageContent} from a URI annotated as a binary mask for hard mask-based editing.
+         *
+         * @param uri      The binary mask URI.
+         * @param mimeType The MIME type of the mask (typically {@code "image/png"}).
+         * @return An annotated {@link ImageContent}.
+         */
+        public static ImageContent mask(String uri, String mimeType) {
+            return new ImageContent(uri, mimeType, List.of(ImageMetadata.mask()));
+        }
+
+        /**
+         * Returns {@code true} if this image content has the SVG MIME type ({@code "image/svg+xml"}).
+         *
+         * @return {@code true} if SVG content.
+         */
+        @JsonIgnore
+        public boolean isSvg() {
+            return IMAGE_SVG_XML.equalsIgnoreCase(mimeType);
         }
 
         @Override
         public String toString() {
-            return "ImageContent[type=" + type + ", data=" + (data == null ? "null" : "<" + data.length + " bytes>") + ", uri=" + uri + ", mimeType=" + mimeType + ", resolution=" + resolution + "]";
+            return "ImageContent[type=" + type + ", data=" + (data == null ? "null" : "<" + data.length + " bytes>") + ", uri=" + uri + ", mimeType=" + mimeType + ", resolution=" + resolution + ", annotations=" + annotations + "]";
         }
     }
 

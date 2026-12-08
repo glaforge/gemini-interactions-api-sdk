@@ -19,6 +19,8 @@ package io.github.glaforge.gemini.interactions;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.google.auth.oauth2.GoogleCredentials;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -181,7 +183,12 @@ public class GeminiInteractionsClient {
             .connectTimeout(Duration.ofSeconds(30))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
-        this.objectMapper = JsonMapper.builder()
+        JsonFactory jsonFactory = JsonFactory.builder()
+            .streamReadConstraints(StreamReadConstraints.builder()
+                .maxStringLength(256 * 1024 * 1024)
+                .build())
+            .build();
+        this.objectMapper = JsonMapper.builder(jsonFactory)
             .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
             .build();
     }
