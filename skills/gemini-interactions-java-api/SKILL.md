@@ -530,7 +530,7 @@ Interaction response2 = client.create(turn2);
 
 ### Structured Output (JSON)
 
-Use the built-in fluent `GSchema` builder to enforce JSON structures.
+Use the built-in fluent `GSchema` builder, or generate a schema directly from an annotated Java record/POJO with `GSchema.fromClass(...)`:
 
 ```java
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
@@ -554,6 +554,29 @@ ModelInteractionParams params = ModelInteractionParams.builder()
 
 Interaction response = client.create(params);
 System.out.println(response.outputText());
+```
+
+Or derive the schema from a Java record/class using `@Description`, `@JsonSchema`, and/or Jackson annotations (`@JsonProperty`, `@JsonPropertyDescription`, `@JsonClassDescription`, `@JsonIgnore`, `@JsonIgnoreProperties`, `@JsonPropertyOrder`):
+
+```java
+import io.github.glaforge.gemini.schema.Description;
+import io.github.glaforge.gemini.schema.GSchema;
+import io.github.glaforge.gemini.schema.JsonSchema;
+import java.util.List;
+
+@Description("A cookie recipe")
+public record Recipe(
+    @JsonSchema(name = "recipe_name", description = "The title of the recipe", required = true)
+    String name,
+    @JsonSchema(description = "List of ingredients", minItems = 1)
+    List<String> ingredients
+) {}
+
+ModelInteractionParams params = ModelInteractionParams.builder()
+    .model("gemini-3.8-flash")
+    .input("Invent a cosmic cookie recipe")
+    .responseFormat(GSchema.fromClass(Recipe.class))
+    .build();
 ```
 
 ### Deep Research Agent Invocation

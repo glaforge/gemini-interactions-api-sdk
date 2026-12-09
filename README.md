@@ -1520,10 +1520,26 @@ ModelInteractionParams params = ModelInteractionParams.builder()
 ```
 
 #### From Java Class
-You can generate the schema directly from a Java class (Records or POJOs).
+You can generate the schema directly from a Java class (Records or POJOs), optionally customizing it with SDK annotations (`@Description`, `@JsonSchema`) and/or Jackson annotations (`@JsonProperty`, `@JsonPropertyDescription`, `@JsonClassDescription`, `@JsonIgnore`, `@JsonIgnoreProperties`, `@JsonPropertyOrder`):
 
 ```java
-public record Recipe(String name, List<String> ingredients) {}
+import io.github.glaforge.gemini.schema.Description;
+import io.github.glaforge.gemini.schema.GSchema;
+import io.github.glaforge.gemini.schema.JsonSchema;
+
+@Description("A cookie recipe")
+public record Recipe(
+    @JsonSchema(name = "recipe_name", description = "The title of the recipe", required = true)
+    String name,
+
+    @Description("Number of servings")
+    @JsonSchema(min = 1, max = 20, required = true)
+    int servings,
+
+    @Description("List of required ingredients")
+    @JsonSchema(minItems = 1, maxItems = 15)
+    List<String> ingredients
+) {}
 
 ModelInteractionParams params = ModelInteractionParams.builder()
     .model("gemini-3.8-flash")
@@ -1532,6 +1548,8 @@ ModelInteractionParams params = ModelInteractionParams.builder()
     .responseFormat(GSchema.fromClass(Recipe.class))
     .build();
 ```
+
+Properties are optional by default and are added to `required` when marked with `@JsonSchema(required = true)` or `@JsonProperty(required = true)` / `@JsonProperty(isRequired = OptBoolean.TRUE)`. Standard Jackson annotations such as `@JsonProperty`, `@JsonPropertyDescription`, `@JsonClassDescription`, `@JsonIgnore`, `@JsonIgnoreProperties`, and `@JsonPropertyOrder` are also recognized automatically (including `@JsonProperty` and `@JsonIgnore` on enum constants).
 
 #### From JSON Schema String
 You can also parse an existing JSON Schema string.

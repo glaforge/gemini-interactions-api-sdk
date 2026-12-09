@@ -16,18 +16,33 @@
 
 package io.github.glaforge.gemini.schema;
 
+import com.fasterxml.jackson.annotation.JsonClassDescription;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.fasterxml.jackson.annotation.OptBoolean;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Main entry point for defining Gemini JSON Schemas.
@@ -277,7 +292,18 @@ public class GSchema {
         return s;
     }
     /**
-     * Generate a Schema from a Java Class.
+     * Generate a Schema from a Java Class (record, POJO, enum, array, or primitive).
+     * <p>
+     * Supports both SDK schema annotations ({@link Description}, {@link JsonSchema}) and
+     * Jackson annotations ({@link JsonProperty}, {@link JsonPropertyDescription},
+     * {@link JsonClassDescription}, {@link JsonIgnore}, {@link JsonIgnoreProperties},
+     * and {@link JsonPropertyOrder}) on types, fields, record components, getter methods,
+     * and enum constants.
+     * <p>
+     * Properties are optional by default and are added to {@code required} only when explicitly
+     * marked via {@link JsonSchema#required()}, {@link JsonProperty#required()}, or
+     * {@link JsonProperty#isRequired()}.
+     *
      * @param clazz The class to generate schema from.
      * @return The generated Schema.
      */
@@ -301,31 +327,11 @@ public class GSchema {
             } else if (clazz == boolean.class || clazz == Boolean.class) {
                 return bool();
             } else if (clazz.isEnum()) {
-                Object[] constants = clazz.getEnumConstants();
-                String[] names = new String[constants.length];
-                for (int i = 0; i < constants.length; i++) {
-                    names[i] = constants[i].toString();
-                }
-                return str().enumValues(names);
+                return fromEnum(clazz);
             } else if (clazz.isArray()) {
                 return arr().items(fromType(clazz.getComponentType()));
             } else {
-                // Assume Object / POJO / Record
-                ObjectSchema schema = obj();
-                Class<?> current = clazz;
-                while (current != null && current != Object.class) {
-                    for (Field field : current.getDeclaredFields()) {
-                        if (Modifier.isStatic(field.getModifiers())) {
-                            continue;
-                        }
-                        if (field.isSynthetic()) {
-                            continue;
-                        }
-                        schema.prop(field.getName(), fromType(field.getGenericType()));
-                    }
-                    current = current.getSuperclass();
-                }
-                return schema;
+                return fromObjectClass(clazz);
             }
         } else if (type instanceof ParameterizedType) {
             ParameterizedType pt = (ParameterizedType) type;
@@ -337,5 +343,367 @@ public class GSchema {
         }
         // Fallback or unknown
         return str().desc("Unknown type: " + type.getTypeName());
+    }
+
+    private static Schema fromEnum(Class<?> clazz) {
+        Object[] constants = clazz.getEnumConstants();
+        List<String> names = new ArrayList<>();
+        if (constants != null) {
+            for (Object constant : constants) {
+                Field enumField = findEnumConstantField(clazz, (Enum<?>) constant);
+                if (enumField != null) {
+                    List<AnnotatedElement> elements = List.of(enumField);
+                    if (isIgnored(elements)) {
+                        continue;
+                    }
+                    String customName = resolveCustomName(elements);
+                    if (customName != null) {
+                        names.add(customName);
+                        continue;
+                    }
+                }
+                names.add(constant.toString());
+            }
+        }
+        StringSchema schema = str().enumValues(names.toArray(new String[0]));
+        applyTypeAnnotations(schema, clazz);
+        return schema;
+    }
+
+    private static Field findEnumConstantField(Class<?> enumClass, Enum<?> constant) {
+        try {
+            return enumClass.getField(constant.name());
+        } catch (NoSuchFieldException e) {
+            return null;
+        }
+    }
+
+    private static Schema fromObjectClass(Class<?> clazz) {
+        Set<String> ignoredProperties = collectIgnoredProperties(clazz);
+        List<PropertyEntry> entries = new ArrayList<>();
+
+        if (clazz.isRecord()) {
+            for (RecordComponent component : clazz.getRecordComponents()) {
+                String javaName = component.getName();
+                Field field = findDeclaredField(clazz, javaName);
+                Method accessor = component.getAccessor();
+
+                List<AnnotatedElement> elements = new ArrayList<>(3);
+                if (field != null) {
+                    elements.add(field);
+                }
+                elements.add(component);
+                if (accessor != null) {
+                    elements.add(accessor);
+                }
+
+                PropertyEntry entry = buildPropertyEntry(javaName, component.getGenericType(), elements, ignoredProperties);
+                if (entry != null) {
+                    entries.add(entry);
+                }
+            }
+        } else {
+            Set<String> seenJavaNames = new HashSet<>();
+            Class<?> current = clazz;
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                        continue;
+                    }
+                    String javaName = field.getName();
+                    if (!seenJavaNames.add(javaName)) {
+                        continue;
+                    }
+
+                    Method getter = findGetter(clazz, current, field);
+                    List<AnnotatedElement> elements = new ArrayList<>(2);
+                    elements.add(field);
+                    if (getter != null) {
+                        elements.add(getter);
+                    }
+
+                    PropertyEntry entry = buildPropertyEntry(javaName, field.getGenericType(), elements, ignoredProperties);
+                    if (entry != null) {
+                        entries.add(entry);
+                    }
+                }
+                current = current.getSuperclass();
+            }
+        }
+
+        List<PropertyEntry> orderedEntries = applyPropertyOrder(clazz, entries);
+
+        ObjectSchema schema = obj();
+        for (PropertyEntry entry : orderedEntries) {
+            schema.prop(entry.jsonName(), entry.schema());
+            if (entry.required()) {
+                schema.req(entry.jsonName());
+            }
+        }
+        applyTypeAnnotations(schema, clazz);
+        return schema;
+    }
+
+    private static PropertyEntry buildPropertyEntry(
+            String javaName,
+            Type genericType,
+            List<AnnotatedElement> elements,
+            Set<String> ignoredProperties) {
+        if (isIgnored(elements)) {
+            return null;
+        }
+
+        String customName = resolveCustomName(elements);
+        String jsonName = (customName != null) ? customName : javaName;
+
+        if (ignoredProperties.contains(javaName) || ignoredProperties.contains(jsonName)) {
+            return null;
+        }
+
+        Schema propSchema = fromType(genericType);
+        applyMemberAnnotations(propSchema, elements);
+        boolean required = isRequired(elements);
+
+        return new PropertyEntry(javaName, jsonName, propSchema, required);
+    }
+
+    private static Field findDeclaredField(Class<?> clazz, String name) {
+        try {
+            return clazz.getDeclaredField(name);
+        } catch (NoSuchFieldException e) {
+            return null;
+        }
+    }
+
+    private record PropertyEntry(String javaName, String jsonName, Schema schema, boolean required) {}
+
+    private static Set<String> collectIgnoredProperties(Class<?> clazz) {
+        Set<String> ignored = new HashSet<>();
+        Class<?> current = clazz;
+        while (current != null && current != Object.class) {
+            JsonIgnoreProperties annotation = current.getDeclaredAnnotation(JsonIgnoreProperties.class);
+            if (annotation != null) {
+                for (String name : annotation.value()) {
+                    ignored.add(name);
+                }
+            }
+            current = current.getSuperclass();
+        }
+        return ignored;
+    }
+
+    private static List<PropertyEntry> applyPropertyOrder(Class<?> clazz, List<PropertyEntry> entries) {
+        JsonPropertyOrder order = findClassAnnotation(clazz, JsonPropertyOrder.class);
+        if (order == null) {
+            return entries;
+        }
+
+        String[] explicitOrder = order.value();
+        List<PropertyEntry> remaining = new ArrayList<>(entries);
+        List<PropertyEntry> ordered = new ArrayList<>(entries.size());
+
+        if (explicitOrder.length > 0) {
+            for (String targetName : explicitOrder) {
+                for (int i = 0; i < remaining.size(); i++) {
+                    PropertyEntry candidate = remaining.get(i);
+                    if (candidate.jsonName().equals(targetName) || candidate.javaName().equals(targetName)) {
+                        ordered.add(candidate);
+                        remaining.remove(i);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (order.alphabetic()) {
+            remaining.sort(Comparator.comparing(PropertyEntry::jsonName));
+        }
+        ordered.addAll(remaining);
+        return ordered;
+    }
+
+    private static <A extends Annotation> A findClassAnnotation(Class<?> clazz, Class<A> annotationType) {
+        Class<?> current = clazz;
+        while (current != null && current != Object.class) {
+            A annotation = current.getDeclaredAnnotation(annotationType);
+            if (annotation != null) {
+                return annotation;
+            }
+            current = current.getSuperclass();
+        }
+        return null;
+    }
+
+    private static Method findGetter(Class<?> concreteClass, Class<?> declaringClass, Field field) {
+        String name = field.getName();
+        if (name.isEmpty()) {
+            return null;
+        }
+        String capitalized = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        List<String> candidateNames = new ArrayList<>(2);
+        candidateNames.add("get" + capitalized);
+        if (field.getType() == boolean.class || field.getType() == Boolean.class) {
+            candidateNames.add("is" + capitalized);
+        }
+
+        for (String methodName : candidateNames) {
+            Method method = findDeclaredNoArgMethod(concreteClass, methodName);
+            if (method != null) {
+                return method;
+            }
+            if (declaringClass != concreteClass) {
+                method = findDeclaredNoArgMethod(declaringClass, methodName);
+                if (method != null) {
+                    return method;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Method findDeclaredNoArgMethod(Class<?> clazz, String methodName) {
+        try {
+            Method method = clazz.getDeclaredMethod(methodName);
+            if (!Modifier.isStatic(method.getModifiers()) && !method.isSynthetic()) {
+                return method;
+            }
+        } catch (NoSuchMethodException e) {
+            // Method does not exist on this class
+        }
+        return null;
+    }
+
+    private static <A extends Annotation> A findAnnotation(List<AnnotatedElement> elements, Class<A> annotationType) {
+        for (AnnotatedElement element : elements) {
+            A annotation = element.getAnnotation(annotationType);
+            if (annotation != null) {
+                return annotation;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isIgnored(List<AnnotatedElement> elements) {
+        JsonSchema jsonSchema = findAnnotation(elements, JsonSchema.class);
+        if (jsonSchema != null && jsonSchema.ignore()) {
+            return true;
+        }
+        JsonIgnore jsonIgnore = findAnnotation(elements, JsonIgnore.class);
+        return jsonIgnore != null && jsonIgnore.value();
+    }
+
+    private static String resolveCustomName(List<AnnotatedElement> elements) {
+        JsonSchema jsonSchema = findAnnotation(elements, JsonSchema.class);
+        if (jsonSchema != null && !jsonSchema.name().isEmpty()) {
+            return jsonSchema.name();
+        }
+        JsonProperty jsonProperty = findAnnotation(elements, JsonProperty.class);
+        if (jsonProperty != null
+                && !jsonProperty.value().isEmpty()
+                && !JsonProperty.USE_DEFAULT_NAME.equals(jsonProperty.value())) {
+            return jsonProperty.value();
+        }
+        return null;
+    }
+
+    private static boolean isRequired(List<AnnotatedElement> elements) {
+        JsonSchema jsonSchema = findAnnotation(elements, JsonSchema.class);
+        if (jsonSchema != null && jsonSchema.required()) {
+            return true;
+        }
+        JsonProperty jsonProperty = findAnnotation(elements, JsonProperty.class);
+        if (jsonProperty != null) {
+            OptBoolean optRequired = jsonProperty.isRequired();
+            if (optRequired == OptBoolean.TRUE) {
+                return true;
+            }
+            if (optRequired == OptBoolean.DEFAULT && jsonProperty.required()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void applyTypeAnnotations(Schema schema, Class<?> clazz) {
+        JsonClassDescription classDesc = clazz.getAnnotation(JsonClassDescription.class);
+        if (classDesc != null && !classDesc.value().isEmpty()) {
+            schema.desc(classDesc.value());
+        }
+        Description description = clazz.getAnnotation(Description.class);
+        if (description != null && !description.value().isEmpty()) {
+            schema.desc(description.value());
+        }
+        JsonSchema jsonSchema = clazz.getAnnotation(JsonSchema.class);
+        if (jsonSchema != null) {
+            applyJsonSchema(schema, jsonSchema);
+        }
+    }
+
+    private static void applyMemberAnnotations(Schema schema, List<AnnotatedElement> elements) {
+        JsonPropertyDescription propDesc = findAnnotation(elements, JsonPropertyDescription.class);
+        if (propDesc != null && !propDesc.value().isEmpty()) {
+            schema.desc(propDesc.value());
+        }
+        Description description = findAnnotation(elements, Description.class);
+        if (description != null && !description.value().isEmpty()) {
+            schema.desc(description.value());
+        }
+        JsonSchema jsonSchema = findAnnotation(elements, JsonSchema.class);
+        if (jsonSchema != null) {
+            applyJsonSchema(schema, jsonSchema);
+        }
+    }
+
+    private static void applyJsonSchema(Schema schema, JsonSchema js) {
+        if (!js.title().isEmpty()) {
+            schema.title(js.title());
+        }
+        if (!js.description().isEmpty()) {
+            schema.desc(js.description());
+        }
+        if (js.nullable()) {
+            schema.nullable();
+        }
+
+        if (schema instanceof StringSchema stringSchema) {
+            if (!js.format().isEmpty()) {
+                stringSchema.format(js.format());
+            }
+            if (js.enumValues().length > 0) {
+                stringSchema.enumValues(js.enumValues());
+            }
+        } else if (schema instanceof NumberSchema numberSchema) {
+            if (!Double.isNaN(js.min())) {
+                numberSchema.min(js.min());
+            }
+            if (!Double.isNaN(js.max())) {
+                numberSchema.max(js.max());
+            }
+            if (js.enumValues().length > 0) {
+                double[] values = new double[js.enumValues().length];
+                for (int i = 0; i < js.enumValues().length; i++) {
+                    try {
+                        values[i] = Double.parseDouble(js.enumValues()[i]);
+                    } catch (NumberFormatException e) {
+                        throw new IllegalArgumentException(
+                                "Invalid numeric enum value '" + js.enumValues()[i] + "' in @JsonSchema", e);
+                    }
+                }
+                numberSchema.enumValues(values);
+            }
+        } else if (schema instanceof ArraySchema arraySchema) {
+            if (js.minItems() >= 0) {
+                arraySchema.minItems(js.minItems());
+            }
+            if (js.maxItems() >= 0) {
+                arraySchema.maxItems(js.maxItems());
+            }
+        } else if (schema instanceof ObjectSchema objectSchema) {
+            if (js.additionalProperties() == JsonSchema.AdditionalProperties.TRUE) {
+                objectSchema.addProps(true);
+            } else if (js.additionalProperties() == JsonSchema.AdditionalProperties.FALSE) {
+                objectSchema.addProps(false);
+            }
+        }
     }
 }
