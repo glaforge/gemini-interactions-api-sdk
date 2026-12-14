@@ -119,6 +119,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "template",
+            "in": "query",
+            "description": "Optional. Restricts results to agents instantiated from this template.\n\"{id}\" matches any version, \"{id}@v{version}\" matches agents pinned to a\nversion, and \"{id}@latest\" matches agents that follow the latest version.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -352,6 +360,196 @@
         ]
       }
     },
+    "/{api_version}/agents/templates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/api_version"
+        }
+      ],
+      "get": {
+        "operationId": "ListAgentTemplates",
+        "description": "Lists all AgentTemplates.",
+        "parameters": [
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAgentTemplatesResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agents.templates"
+        ]
+      },
+      "post": {
+        "operationId": "CreateAgentTemplate",
+        "description": "Creates a new AgentTemplate.",
+        "parameters": [],
+        "requestBody": {
+          "description": "Required. The request body.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTemplate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTemplate"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agents.templates"
+        ]
+      }
+    },
+    "/{api_version}/agents/templates/{templatesId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/api_version"
+        }
+      ],
+      "delete": {
+        "operationId": "DeleteAgentTemplate",
+        "description": "Deletes an AgentTemplate and all its versions.",
+        "parameters": [
+          {
+            "name": "templatesId",
+            "in": "path",
+            "description": "Required. The name of the agent template to delete.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agents.templates"
+        ]
+      },
+      "get": {
+        "operationId": "GetAgentTemplate",
+        "description": "Gets a specific AgentTemplate.",
+        "parameters": [
+          {
+            "name": "templatesId",
+            "in": "path",
+            "description": "Required. The name of the agent template to retrieve.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTemplate"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agents.templates"
+        ]
+      },
+      "patch": {
+        "operationId": "UpdateAgentTemplate",
+        "description": "Updates an existing AgentTemplate by creating a new immutable version.",
+        "parameters": [
+          {
+            "name": "templatesId",
+            "in": "path",
+            "description": "Required. The name of the agent template to update.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "update_mask",
+            "in": "query",
+            "description": "Optional. The list of fields to update.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Required. The request body.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTemplate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTemplate"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agents.templates"
+        ]
+      }
+    },
     "/{api_version}/agents/{agentsId}": {
       "parameters": [
         {
@@ -494,6 +692,55 @@
             "lang": "go",
             "source": "package main\n\nimport (\n    \"context\"\n    \"fmt\"\n    \"log\"\n    \"google.golang.org/genai\"\n    \"google.golang.org/genai/interactions/models/operations\"\n)\n\nfunc main() {\n    ctx := context.Background()\n    client, err := genai.NewClient(ctx, &genai.ClientConfig{\n        HTTPOptions: genai.HTTPOptions{APIVersion: \"v1beta\"},\n    })\n    if err != nil {\n        log.Fatal(err)\n    }\n\n\n    res, err := client.Agents.Get(ctx, operations.GetAgentRequest{ID: agentID})\n    if err != nil {\n        log.Fatal(err)\n    }\n\n    if res.Agent != nil && res.Agent.ID != nil {\n        fmt.Println(*res.Agent.ID)\n    }\n}\n"
           }
+        ]
+      },
+      "patch": {
+        "operationId": "UpdateAgent",
+        "description": "Updates an existing Agent.",
+        "parameters": [
+          {
+            "name": "agentsId",
+            "in": "path",
+            "description": "Required. The name of the agent to update.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "update_mask",
+            "in": "query",
+            "description": "Optional. The list of fields to update.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Required. The request body.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "agents"
         ]
       }
     },
@@ -3485,12 +3732,32 @@
               }
             ]
           },
+          "environment": {
+            "description": "Input only. The environment to provision for the agent (replaces\n`base_environment`). The provisioned environment is returned in\n`environment_id`.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentConfig"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "environment_id": {
+            "description": "Output only. ID of the environment provisioned for this agent at create\ntime. Interactions with the agent run in this environment.",
+            "type": "string",
+            "readOnly": true
+          },
           "tools": {
             "description": "The tools available to the agent.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AgentTool"
             }
+          },
+          "template": {
+            "description": "Optional template version the agent is instantiated from\n(e.g. \"video-agent@v1\" or \"video-agent@latest\").",
+            "type": "string"
           }
         },
         "x-speakeasy-model-namespace": "interactions"
@@ -3514,6 +3781,63 @@
         "x-speakeasy-enum-format": "union",
         "x-speakeasy-model-namespace": "interactions",
         "x-speakeasy-unknown-values": "allow"
+      },
+      "AgentTemplate": {
+        "description": "Reusable, versioned definition of an agent.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "User-provided ID on create (e.g. \"video-agent\"); returned with version\nsuffix (e.g. \"video-agent@v1\").",
+            "type": "string"
+          },
+          "base_agent": {
+            "description": "The base agent to extend.",
+            "type": "string"
+          },
+          "system_instruction": {
+            "description": "System instruction for the agent template.",
+            "type": "string"
+          },
+          "environment": {
+            "description": "Environment definition for agents created from this template.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentConfig"
+              }
+            ]
+          },
+          "tools": {
+            "description": "The tools available to agents created from this template.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTool"
+            }
+          },
+          "description": {
+            "description": "Template description for developers.",
+            "type": "string"
+          },
+          "create_time": {
+            "description": "Output only. Timestamp when this template version was created.",
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "agent_config": {
+            "description": "Configuration parameters for the agent template.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AntigravityAgentConfig"
+              }
+            ]
+          },
+          "from_agent": {
+            "description": "Input only. ID of an existing agent to create the template from. The new\ntemplate version snapshots the agent's configuration (`base_agent`,\n`agent_config`, `system_instruction`, `tools`) and its `.agents/`\ndirectory, but not `/workspace` or credentials. Only valid on create;\nreturns NOT_FOUND if the agent does not exist.",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "x-speakeasy-model-namespace": "interactions"
       },
       "AgentTool": {
         "description": "A tool that the agent can use.",
@@ -4685,6 +5009,23 @@
             "description": "Input only. Configuration parameters for the model interaction.",
             "$ref": "#/components/schemas/GenerationConfig",
             "writeOnly": true
+          },
+          "cache_control": {
+            "description": "Input only. Request-level prefix caching controls for this turn. When omitted, the\nproject or platform default applies. Not stored or inherited across\n`previous_interaction_id` turns.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestCacheControl"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "off"
+                ],
+                "x-google-enum-descriptions": [
+                  "Disables all cache writes for this turn while still allowing cached-read\nlookups."
+                ]
+              }
+            ]
           },
           "id": {
             "description": "Required. Output only. A unique identifier for the interaction completion.",
@@ -6291,6 +6632,10 @@
               }
             ]
           },
+          "stream_function_call_arguments": {
+            "description": "When true, the arguments of a single function call stream out in multiple\n`arguments_delta` pieces. Independent of the tool choice mode.",
+            "type": "boolean"
+          },
           "thinking_level": {
             "description": "The level of thought tokens that the model should generate.",
             "$ref": "#/components/schemas/ThinkingLevel"
@@ -7022,6 +7367,37 @@
         },
         "x-speakeasy-model-namespace": "interactions"
       },
+      "ImageAnnotation": {
+        "description": "Metadata and annotations for an image.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ImageMetadata"
+          },
+          {
+            "$ref": "#/components/schemas/ImageUrlCitation"
+          }
+        ],
+        "x-speakeasy-model-namespace": "interactions"
+      },
+      "ImageAnnotationDelta": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "image_annotation_delta"
+          },
+          "annotations": {
+            "description": "Citation information for model-generated image content.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageAnnotation"
+            }
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "x-speakeasy-model-namespace": "interactions"
+      },
       "ImageConfig": {
         "description": "The configuration for image interaction.",
         "type": "object",
@@ -7033,6 +7409,18 @@
           "image_size": {
             "description": "Specifies the size of generated images. Supported values are `1K`, `2K`,\n`4K`. If not specified, the model will use default value `1K`.",
             "type": "string"
+          },
+          "task": {
+            "description": "Optional image task. If not specified, the model decides what to do from\nthe input prompt and images.",
+            "type": "string",
+            "enum": [
+              "upscale",
+              "svg_layering"
+            ],
+            "x-google-enum-descriptions": [
+              "Upscales the input images to `ImageResponseFormat.image_size` without\nchanging their content. Returns one image per input image, in input\norder.",
+              "Generates an image as separate SVG layers."
+            ]
           }
         },
         "deprecated": true,
@@ -7058,6 +7446,13 @@
           "resolution": {
             "description": "The resolution of the media.",
             "$ref": "#/components/schemas/MediaResolution"
+          },
+          "annotations": {
+            "description": "Metadata and annotations for this image.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageAnnotation"
+            }
           },
           "mime_type": {
             "description": "The mime type of the image.",
@@ -7148,6 +7543,31 @@
         ],
         "x-speakeasy-model-namespace": "interactions"
       },
+      "ImageMetadata": {
+        "description": "Metadata describing how the model uses an input image.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "image_metadata"
+          },
+          "reference_type": {
+            "description": "How the model uses this image.",
+            "type": "string",
+            "enum": [
+              "base_image",
+              "mask"
+            ],
+            "x-google-enum-descriptions": [
+              "The image to edit; the mask is applied to it. At most one per turn.\nIf no image is marked, the model selects the image to edit.",
+              "A mask over the base image. White pixels mark the area to edit.\nExactly one per masked edit; must match the base image's size."
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "x-speakeasy-model-namespace": "interactions"
+      },
       "ImageResponseFormat": {
         "description": "Configuration for image output format.",
         "type": "object",
@@ -7159,10 +7579,12 @@
             "description": "The MIME type of the image output.",
             "type": "string",
             "enum": [
-              "image/jpeg"
+              "image/jpeg",
+              "image/png"
             ],
             "x-google-enum-descriptions": [
-              "JPEG image format."
+              "JPEG image format.",
+              "PNG image format."
             ]
           },
           "delivery": {
@@ -7220,13 +7642,29 @@
               "512",
               "1K",
               "2K",
-              "4K"
+              "4K",
+              "8K"
             ],
             "x-google-enum-descriptions": [
               "512px image size.",
               "1K image size.",
               "2K image size.",
-              "4K image size."
+              "4K image size.",
+              "8K image size."
+            ]
+          },
+          "background": {
+            "description": "Background transparency mode for the image output.",
+            "type": "string",
+            "enum": [
+              "auto",
+              "transparent",
+              "opaque"
+            ],
+            "x-google-enum-descriptions": [
+              "The model automatically decides whether the background is transparent or\nopaque based on the prompt. Supported when the output MIME type is\n`image/png`, `image/jpeg`, or unset (when unset, transparent images are\nreturned as `image/png` and opaque images as `image/jpeg`).",
+              "Generates an image with a transparent background. Supported when the\noutput MIME type is `image/png` or unset (unset returns `image/png`);\nfails with `INVALID_ARGUMENT` when the output MIME type is `image/jpeg`.",
+              "Generates an image with an opaque background."
             ]
           }
         },
@@ -7245,6 +7683,31 @@
               }
             }
           }
+        ],
+        "x-speakeasy-model-namespace": "interactions"
+      },
+      "ImageUrlCitation": {
+        "description": "A URL citation annotation.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "url_citation"
+          },
+          "url": {
+            "description": "The URL.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the URL.",
+            "type": "string"
+          },
+          "image_url": {
+            "description": "The URL of the image from the source used for grounding.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
         ],
         "x-speakeasy-model-namespace": "interactions"
       },
@@ -7332,6 +7795,23 @@
             "description": "Input only. Configuration parameters for the model interaction.",
             "$ref": "#/components/schemas/GenerationConfig",
             "writeOnly": true
+          },
+          "cache_control": {
+            "description": "Input only. Request-level prefix caching controls for this turn. When omitted, the\nproject or platform default applies. Not stored or inherited across\n`previous_interaction_id` turns.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestCacheControl"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "off"
+                ],
+                "x-google-enum-descriptions": [
+                  "Disables all cache writes for this turn while still allowing cached-read\nlookups."
+                ]
+              }
+            ]
           },
           "system_instruction": {
             "description": "System instruction for the interaction.",
@@ -7823,6 +8303,23 @@
         ],
         "x-speakeasy-model-namespace": "interactions"
       },
+      "ListAgentTemplatesResponse": {
+        "type": "object",
+        "properties": {
+          "agent_templates": {
+            "description": "The list of agent templates (each populated with its latest version).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTemplate"
+            }
+          },
+          "next_page_token": {
+            "description": "A token to retrieve the next page of results.",
+            "type": "string"
+          }
+        },
+        "x-speakeasy-model-namespace": "interactions"
+      },
       "ListAgentsResponse": {
         "type": "object",
         "properties": {
@@ -8292,6 +8789,7 @@
           "nano-banana-pro-preview",
           "gemini-3.1-flash-image",
           "gemini-nano-banana-2.1",
+          "gemini-nano-banana-3",
           "gemini-3.1-flash-tts-preview",
           "gemini-3.5-flash",
           "gemini-3.6-flash",
@@ -8304,6 +8802,7 @@
           "gemini-3.8-flash-tts",
           "gemini-3.8-flash-lite-tts",
           "gemini-3.5-transcribe",
+          "gemini-transcribe-1",
           "lyria-3-clip-preview",
           "lyria-3-pro-preview",
           "gemini-robotics-er-1.6-preview",
@@ -8333,6 +8832,7 @@
           "Gemini 3 Pro Image Preview",
           "Gemini 3.1 Flash Image.",
           "Gemini Nano Banana 2.1.",
+          "Gemini Nano Banana 3.",
           "Gemini 3.1 Flash TTS: Powerful, low-latency speech generation. Enjoy natural outputs, steerable prompts, and new expressive audio tags for precise narration control.",
           "Gemini 3.5 Flash - Our earlier Flash model, built for speed and foundational performance across routine, high-throughput workloads.",
           "Gemini 3.6 Flash - Our previous generation Flash model, balancing speed and multimodal capabilities across general agentic and everyday tasks.",
@@ -8345,6 +8845,7 @@
           "Gemini 3.8 Flash TTS - Flagship TTS model for Voice Design and dual-speaker screenplay control. Prompt custom vocal personas, direct line-by-line delivery, and add vocal bursts.",
           "Gemini 3.8 Flash Lite TTS - High-speed and cost-efficient, ideal for rapid dubbing, media localization, and high-throughput voice agents. Direct replacement for gemini-3.1-flash-tts-preview.",
           "Gemini 3.5 Transcribe - Low-latency speech-to-text model with utterance-based language detection, speaker diarization, word-level timestamps, and custom vocabulary biasing.",
+          "Gemini Transcribe 1 - Speech-to-text model for pre-recorded audio up to 8 hours with word-level timestamps, 8-speaker diarization, 1,000-term custom vocabulary, and Smart transcription.",
           "Our low-latency, music generation model optimized for high-fidelity audio clips and precise rhythmic control.",
           "Our advanced, full-song generative model with deep compositional understanding, optimized for precise structural control and complex transitions across diverse musical styles.",
           "Gemini Robotics-ER 1.6 Preview",
@@ -8846,6 +9347,26 @@
         "required": [
           "consent_audio",
           "source_audio"
+        ],
+        "x-speakeasy-model-namespace": "interactions"
+      },
+      "RequestCacheControl": {
+        "description": "Request-level prefix caching controls.",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "description": "Required. Request-level prefix caching mode. Omitting `cache_control` applies the\nproject or platform default.",
+            "type": "string",
+            "enum": [
+              "off"
+            ],
+            "x-google-enum-descriptions": [
+              "Disables all cache writes for this turn while still allowing cached-read\nlookups."
+            ]
+          }
+        },
+        "required": [
+          "mode"
         ],
         "x-speakeasy-model-namespace": "interactions"
       },
@@ -9378,6 +9899,9 @@
             "$ref": "#/components/schemas/ProcessingResultStep"
           },
           {
+            "$ref": "#/components/schemas/SystemInputStep"
+          },
+          {
             "$ref": "#/components/schemas/ThoughtStep"
           },
           {
@@ -9402,6 +9926,7 @@
         "type": "object",
         "properties": {
           "index": {
+            "description": "Required. The 0-based index of the step to which this delta applies.",
             "type": "integer",
             "format": "int32"
           },
@@ -9481,6 +10006,9 @@
             "$ref": "#/components/schemas/GoogleSearchResultDelta"
           },
           {
+            "$ref": "#/components/schemas/ImageAnnotationDelta"
+          },
+          {
             "$ref": "#/components/schemas/ImageDelta"
           },
           {
@@ -9540,6 +10068,7 @@
         "type": "object",
         "properties": {
           "index": {
+            "description": "Required. The 0-based index of the step.",
             "type": "integer",
             "format": "int32"
           },
@@ -9579,6 +10108,7 @@
         "type": "object",
         "properties": {
           "index": {
+            "description": "Required. The 0-based index of the step that stopped.",
             "type": "integer",
             "format": "int32"
           },
@@ -9609,6 +10139,56 @@
               "value": {
                 "event_type": "step.stop",
                 "index": 0
+              }
+            }
+          }
+        ],
+        "x-speakeasy-model-namespace": "interactions"
+      },
+      "SystemInputStep": {
+        "description": "A step representing mid-conversation developer instructions.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "system_input"
+          },
+          "content": {
+            "description": "The content of the system input step.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Content"
+            }
+          },
+          "added_tools": {
+            "description": "Optional. Tools dynamically added at this point in the conversation.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            }
+          },
+          "removed_tools": {
+            "description": "Optional. Tools dynamically removed at this point in the conversation.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            }
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "examples": [
+          {
+            "system_input": {
+              "summary": "SystemInputStep",
+              "value": {
+                "type": "system_input",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Respond in French."
+                  }
+                ]
               }
             }
           }
@@ -10449,6 +11029,10 @@
           },
           "title": {
             "description": "The title of the URL.",
+            "type": "string"
+          },
+          "image_url": {
+            "description": "The URL of the image from the source used for grounding.",
             "type": "string"
           },
           "start_index": {
@@ -11330,6 +11914,10 @@
           },
           "speaker": {
             "description": "Optional. Speaker label for this word (e.g. \"spk_1\", \"spk_2\").\nPresent when diarization_mode is set in TranscriptionConfig.",
+            "type": "string"
+          },
+          "language_code": {
+            "description": "Optional. Represents the\n[IETF BCP-47](https://en.wikipedia.org/wiki/IETF_language_tag) language\ncode of the detected language for this word or segment (e.g. \"en\", \"es\").\nPopulated automatically in `verbatim` transcription mode.",
             "type": "string"
           },
           "start_index": {

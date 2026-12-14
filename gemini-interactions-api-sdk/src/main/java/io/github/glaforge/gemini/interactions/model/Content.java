@@ -266,14 +266,16 @@ public sealed interface Content permits
     /**
      * Word-level ASR annotation for transcription output.
      *
-     * @param type        The type ("word_info").
-     * @param startIndex  Start of segment of response attributed to source.
-     * @param endIndex    End of attributed segment, exclusive.
-     * @param startOffset Start offset in time of the word relative to audio start.
-     * @param endOffset   End offset in time of the word relative to audio start.
-     * @param text        The transcribed word.
-     * @param speaker     Optional speaker label (e.g. "spk_1").
+     * @param type         The type ("word_info").
+     * @param startIndex   Start of segment of response attributed to source.
+     * @param endIndex     End of attributed segment, exclusive.
+     * @param startOffset  Start offset in time of the word relative to audio start.
+     * @param endOffset    End offset in time of the word relative to audio start.
+     * @param text         The transcribed word.
+     * @param speaker      Optional speaker label (e.g. "spk_1").
+     * @param languageCode Optional IETF BCP-47 language code of the detected language (e.g. "en", "es").
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
     record WordInfo(
         String type,
@@ -282,13 +284,37 @@ public sealed interface Content permits
         @JsonProperty("start_offset") String startOffset,
         @JsonProperty("end_offset") String endOffset,
         String text,
-        String speaker
+        String speaker,
+        @JsonProperty("language_code") String languageCode
     ) implements Annotation {
         /** Compact constructor establishing default type. */
         public WordInfo {
             if (type == null) {
                 type = "word_info";
             }
+        }
+
+        /**
+         * Backward-compatible constructor without {@code languageCode}.
+         *
+         * @param type        The type ("word_info").
+         * @param startIndex  Start of segment of response attributed to source.
+         * @param endIndex    End of attributed segment, exclusive.
+         * @param startOffset Start offset in time of the word relative to audio start.
+         * @param endOffset   End offset in time of the word relative to audio start.
+         * @param text        The transcribed word.
+         * @param speaker     Optional speaker label.
+         */
+        public WordInfo(
+            String type,
+            Integer startIndex,
+            Integer endIndex,
+            String startOffset,
+            String endOffset,
+            String text,
+            String speaker
+        ) {
+            this(type, startIndex, endIndex, startOffset, endOffset, text, speaker, null);
         }
     }
 

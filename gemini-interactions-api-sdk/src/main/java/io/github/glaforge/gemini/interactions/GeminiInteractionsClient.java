@@ -34,6 +34,8 @@ import io.github.glaforge.gemini.interactions.model.PingWebhookRequest;
 import io.github.glaforge.gemini.interactions.model.PingWebhookResponse;
 import io.github.glaforge.gemini.interactions.model.RotateSigningSecretRequest;
 import io.github.glaforge.gemini.interactions.model.Agent;
+import io.github.glaforge.gemini.interactions.model.AgentTemplate;
+import io.github.glaforge.gemini.interactions.model.ListAgentTemplatesResponse;
 import io.github.glaforge.gemini.interactions.model.ListAgentsResponse;
 import io.github.glaforge.gemini.interactions.model.RotateSigningSecretResponse;
 import io.github.glaforge.gemini.interactions.model.Webhook;
@@ -1095,12 +1097,49 @@ public class GeminiInteractionsClient {
     /**
      * Lists custom agents.
      *
+     * @return The ListAgentsResponse.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public ListAgentsResponse listAgents() {
+        return listAgents(null, null, null, null);
+    }
+
+    /**
+     * Lists custom agents.
+     *
      * @param pageSize  The maximum number of agents to return.
      * @param pageToken A page token, received from a previous list call.
      * @return The ListAgentsResponse.
      * @throws GeminiInteractionsException If the API request fails or an error occurs.
      */
     public ListAgentsResponse listAgents(Integer pageSize, String pageToken) {
+        return listAgents(pageSize, pageToken, null, null);
+    }
+
+    /**
+     * Lists custom agents, optionally filtered by template.
+     *
+     * @param pageSize  The maximum number of agents to return.
+     * @param pageToken A page token, received from a previous list call.
+     * @param template  Optional template filter ({@code "{id}"}, {@code "{id}@v{version}"}, or {@code "{id}@latest"}).
+     * @return The ListAgentsResponse.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public ListAgentsResponse listAgents(Integer pageSize, String pageToken, String template) {
+        return listAgents(pageSize, pageToken, null, template);
+    }
+
+    /**
+     * Lists custom agents under an optional parent resource and template filter.
+     *
+     * @param pageSize  The maximum number of agents to return.
+     * @param pageToken A page token, received from a previous list call.
+     * @param parent    Optional parent resource (e.g. {@code "projects/{project}/locations/{location}"}).
+     * @param template  Optional template filter ({@code "{id}"}, {@code "{id}@v{version}"}, or {@code "{id}@latest"}).
+     * @return The ListAgentsResponse.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public ListAgentsResponse listAgents(Integer pageSize, String pageToken, String parent, String template) {
         try {
             StringBuilder urlBuilder = new StringBuilder(buildUrl("agents"));
             boolean hasParam = false;
@@ -1110,6 +1149,14 @@ public class GeminiInteractionsClient {
             }
             if (pageToken != null && !pageToken.isEmpty()) {
                 urlBuilder.append(hasParam ? "&" : "?").append("page_token=").append(URLEncoder.encode(pageToken, StandardCharsets.UTF_8));
+                hasParam = true;
+            }
+            if (parent != null && !parent.isEmpty()) {
+                urlBuilder.append(hasParam ? "&" : "?").append("parent=").append(URLEncoder.encode(parent, StandardCharsets.UTF_8));
+                hasParam = true;
+            }
+            if (template != null && !template.isEmpty()) {
+                urlBuilder.append(hasParam ? "&" : "?").append("template=").append(URLEncoder.encode(template, StandardCharsets.UTF_8));
             }
 
             HttpRequest httpRequest = newRequestBuilder(urlBuilder.toString())
@@ -1127,6 +1174,50 @@ public class GeminiInteractionsClient {
     }
 
     /**
+     * Updates an existing custom Agent.
+     *
+     * @param id    The agent ID.
+     * @param agent The updated agent definition.
+     * @return The updated Agent.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public Agent updateAgent(String id, Agent agent) {
+        return updateAgent(id, agent, null);
+    }
+
+    /**
+     * Updates an existing custom Agent with an optional field update mask.
+     *
+     * @param id         The agent ID.
+     * @param agent      The updated agent definition.
+     * @param updateMask Optional comma-separated list of fields to update.
+     * @return The updated Agent.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public Agent updateAgent(String id, Agent agent, String updateMask) {
+        try {
+            String requestBody = objectMapper.writeValueAsString(agent);
+            StringBuilder urlBuilder = new StringBuilder(buildUrl("agents/" + id));
+            if (updateMask != null && !updateMask.isEmpty()) {
+                urlBuilder.append("?update_mask=").append(URLEncoder.encode(updateMask, StandardCharsets.UTF_8));
+            }
+
+            HttpRequest httpRequest = newRequestBuilder(urlBuilder.toString())
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+            checkError(response);
+
+            return objectMapper.readValue(response.body(), Agent.class);
+        } catch (IOException | InterruptedException e) {
+            throw wrapException(e);
+        }
+    }
+
+    /**
      * Deletes a custom Agent by ID.
      *
      * @param id The agent ID.
@@ -1135,6 +1226,170 @@ public class GeminiInteractionsClient {
     public void deleteAgent(String id) {
         try {
             String url = buildUrl("agents/" + id);
+
+            HttpRequest httpRequest = newRequestBuilder(url)
+                .DELETE()
+                .build();
+
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+            checkError(response);
+        } catch (IOException | InterruptedException e) {
+            throw wrapException(e);
+        }
+    }
+
+    // --- Agent Template Operations ---
+
+    /**
+     * Creates a new AgentTemplate.
+     *
+     * @param agentTemplate The agent template definition to create.
+     * @return The created AgentTemplate.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public AgentTemplate createAgentTemplate(AgentTemplate agentTemplate) {
+        try {
+            String requestBody = objectMapper.writeValueAsString(agentTemplate);
+            String url = buildUrl("agents/templates");
+
+            HttpRequest httpRequest = newRequestBuilder(url)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+            checkError(response);
+
+            return objectMapper.readValue(response.body(), AgentTemplate.class);
+        } catch (IOException | InterruptedException e) {
+            throw wrapException(e);
+        }
+    }
+
+    /**
+     * Retrieves a specific AgentTemplate by ID.
+     *
+     * @param id The agent template ID (optionally with version suffix, e.g. {@code "video-agent@v1"}).
+     * @return The AgentTemplate.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public AgentTemplate getAgentTemplate(String id) {
+        try {
+            String url = buildUrl("agents/templates/" + id);
+
+            HttpRequest httpRequest = newRequestBuilder(url)
+                .GET()
+                .build();
+
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+            checkError(response);
+
+            return objectMapper.readValue(response.body(), AgentTemplate.class);
+        } catch (IOException | InterruptedException e) {
+            throw wrapException(e);
+        }
+    }
+
+    /**
+     * Lists all AgentTemplates.
+     *
+     * @return The ListAgentTemplatesResponse.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public ListAgentTemplatesResponse listAgentTemplates() {
+        return listAgentTemplates(null, null);
+    }
+
+    /**
+     * Lists AgentTemplates with pagination.
+     *
+     * @param pageSize  The maximum number of agent templates to return.
+     * @param pageToken A page token, received from a previous list call.
+     * @return The ListAgentTemplatesResponse.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public ListAgentTemplatesResponse listAgentTemplates(Integer pageSize, String pageToken) {
+        try {
+            StringBuilder urlBuilder = new StringBuilder(buildUrl("agents/templates"));
+            boolean hasParam = false;
+            if (pageSize != null) {
+                urlBuilder.append("?page_size=").append(pageSize);
+                hasParam = true;
+            }
+            if (pageToken != null && !pageToken.isEmpty()) {
+                urlBuilder.append(hasParam ? "&" : "?").append("page_token=").append(URLEncoder.encode(pageToken, StandardCharsets.UTF_8));
+            }
+
+            HttpRequest httpRequest = newRequestBuilder(urlBuilder.toString())
+                .GET()
+                .build();
+
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+            checkError(response);
+
+            return objectMapper.readValue(response.body(), ListAgentTemplatesResponse.class);
+        } catch (IOException | InterruptedException e) {
+            throw wrapException(e);
+        }
+    }
+
+    /**
+     * Updates an existing AgentTemplate by creating a new immutable version.
+     *
+     * @param id            The agent template ID.
+     * @param agentTemplate The updated agent template definition.
+     * @return The updated AgentTemplate.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public AgentTemplate updateAgentTemplate(String id, AgentTemplate agentTemplate) {
+        return updateAgentTemplate(id, agentTemplate, null);
+    }
+
+    /**
+     * Updates an existing AgentTemplate with an optional field update mask, creating a new immutable version.
+     *
+     * @param id            The agent template ID.
+     * @param agentTemplate The updated agent template definition.
+     * @param updateMask    Optional comma-separated list of fields to update.
+     * @return The updated AgentTemplate.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public AgentTemplate updateAgentTemplate(String id, AgentTemplate agentTemplate, String updateMask) {
+        try {
+            String requestBody = objectMapper.writeValueAsString(agentTemplate);
+            StringBuilder urlBuilder = new StringBuilder(buildUrl("agents/templates/" + id));
+            if (updateMask != null && !updateMask.isEmpty()) {
+                urlBuilder.append("?update_mask=").append(URLEncoder.encode(updateMask, StandardCharsets.UTF_8));
+            }
+
+            HttpRequest httpRequest = newRequestBuilder(urlBuilder.toString())
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+            checkError(response);
+
+            return objectMapper.readValue(response.body(), AgentTemplate.class);
+        } catch (IOException | InterruptedException e) {
+            throw wrapException(e);
+        }
+    }
+
+    /**
+     * Deletes an AgentTemplate and all its versions.
+     *
+     * @param id The agent template ID.
+     * @throws GeminiInteractionsException If the API request fails or an error occurs.
+     */
+    public void deleteAgentTemplate(String id) {
+        try {
+            String url = buildUrl("agents/templates/" + id);
 
             HttpRequest httpRequest = newRequestBuilder(url)
                 .DELETE()

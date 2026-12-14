@@ -55,6 +55,7 @@ public class Config {
      * @param videoConfig      The video configuration.
      * @param transcriptionConfig Configuration for speech recognition (transcription).
      * @param imageConfig      Configuration options for image generation and editing (e.g. {@code upscale}, {@code svg_layering}).
+     * @param streamFunctionCallArguments When true, function call arguments stream out incrementally in {@code arguments_delta} pieces.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -72,7 +73,8 @@ public class Config {
         @JsonProperty("frequency_penalty") Double frequencyPenalty,
         @JsonProperty("video_config") VideoConfig videoConfig,
         @JsonProperty("transcription_config") TranscriptionConfig transcriptionConfig,
-        @JsonProperty("image_config") ImageConfig imageConfig
+        @JsonProperty("image_config") ImageConfig imageConfig,
+        @JsonProperty("stream_function_call_arguments") Boolean streamFunctionCallArguments
     ) {
         /**
          * Returns the structured speech configuration.
@@ -85,7 +87,46 @@ public class Config {
         }
 
         /**
-         * Backward-compatible constructor without {@code imageConfig}.
+         * Backward-compatible constructor without {@code streamFunctionCallArguments}.
+         *
+         * @param temperature         The temperature.
+         * @param topP                The topP value.
+         * @param seed                The seed.
+         * @param stopSequences       The stop sequences.
+         * @param toolChoice          The tool choice configuration.
+         * @param thinkingLevel       The thinking level.
+         * @param thinkingSummaries   The thinking summaries.
+         * @param maxOutputTokens     The max output tokens.
+         * @param speechConfig        The speech config.
+         * @param presencePenalty     The presence penalty.
+         * @param frequencyPenalty    The frequency penalty.
+         * @param videoConfig         The video config.
+         * @param transcriptionConfig The transcription config.
+         * @param imageConfig         The image config.
+         */
+        public GenerationConfig(
+            Double temperature,
+            Double topP,
+            Integer seed,
+            List<String> stopSequences,
+            ToolChoiceConfiguration toolChoice,
+            ThinkingLevel thinkingLevel,
+            ThinkingSummaries thinkingSummaries,
+            Integer maxOutputTokens,
+            SpeechConfiguration speechConfig,
+            Double presencePenalty,
+            Double frequencyPenalty,
+            VideoConfig videoConfig,
+            TranscriptionConfig transcriptionConfig,
+            ImageConfig imageConfig
+        ) {
+            this(temperature, topP, seed, stopSequences, toolChoice,
+                thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig,
+                presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, imageConfig, null);
+        }
+
+        /**
+         * Backward-compatible constructor without {@code imageConfig} and {@code streamFunctionCallArguments}.
          *
          * @param temperature         The temperature.
          * @param topP                The topP value.
@@ -118,7 +159,7 @@ public class Config {
         ) {
             this(temperature, topP, seed, stopSequences, toolChoice,
                 thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig,
-                presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, null);
+                presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, null, null);
         }
 
         /**
@@ -154,7 +195,7 @@ public class Config {
             TranscriptionConfig transcriptionConfig
         ) {
             this(temperature, topP, seed, stopSequences, toolChoice != null ? ToolChoiceConfiguration.of(toolChoice) : null,
-                thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig, presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, null);
+                thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig, presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, null, null);
         }
 
         /**
@@ -190,6 +231,7 @@ public class Config {
             private VideoConfig videoConfig;
             private TranscriptionConfig transcriptionConfig;
             private ImageConfig imageConfig;
+            private Boolean streamFunctionCallArguments;
 
             /** Creates a new Builder. */
             public Builder() {}
@@ -367,6 +409,17 @@ public class Config {
             public Builder imageConfig(ImageConfig imageConfig) { this.imageConfig = imageConfig; return this; }
 
             /**
+             * Sets whether function call arguments stream incrementally in {@code arguments_delta} pieces.
+             *
+             * @param streamFunctionCallArguments True to stream function call arguments incrementally.
+             * @return This builder.
+             */
+            public Builder streamFunctionCallArguments(Boolean streamFunctionCallArguments) {
+                this.streamFunctionCallArguments = streamFunctionCallArguments;
+                return this;
+            }
+
+            /**
              * Builds the GenerationConfig.
              *
              * @return The GenerationConfig.
@@ -375,7 +428,8 @@ public class Config {
                 return new GenerationConfig(
                     temperature, topP, seed, stopSequences, toolChoice,
                     thinkingLevel, thinkingSummaries, maxOutputTokens, speechConfig,
-                    presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, imageConfig
+                    presencePenalty, frequencyPenalty, videoConfig, transcriptionConfig, imageConfig,
+                    streamFunctionCallArguments
                 );
             }
         }

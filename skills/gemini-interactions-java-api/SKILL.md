@@ -335,7 +335,7 @@ try {
 
 ### Speech Recognition, Transcription & Voice-Driven Editing (ASR)
 
-Enable speech-to-text recognition (`ModelOption.GEMINI_3_5_TRANSCRIBE` or `ModelOption.GEMINI_3_8_FLASH`) with custom vocabulary, diarization, word-level timestamps, or voice-driven editing of source text (`SmartTranscriptionMode.withSourceText(...)`):
+Enable speech-to-text recognition (`ModelOption.GEMINI_TRANSCRIBE_1`, `ModelOption.GEMINI_3_5_TRANSCRIBE`, or `ModelOption.GEMINI_3_8_FLASH`) with custom vocabulary, diarization, word-level timestamps (`WordInfo.languageCode()` in verbatim mode), or voice-driven editing of source text (`SmartTranscriptionMode.withSourceText(...)`):
 
 ```java
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
@@ -721,6 +721,10 @@ try {
     client.deleteAgent(provisioned.id());
 }
 ```
+
+You can also update an existing agent with `client.updateAgent(id, agent, updateMask)`, filter `client.listAgents(pageSize, pageToken, parent, template)` by template, or manage reusable versioned **`AgentTemplate`** resources via `createAgentTemplate`, `getAgentTemplate`, `listAgentTemplates`, `updateAgentTemplate`, and `deleteAgentTemplate` (including `fromAgent(...)` snapshots and `Agent.builder().template("video-agent@v1").environment("remote")`).
+
+In `GenerationConfig`, use `.streamFunctionCallArguments(true)` to stream function call arguments incrementally in `arguments_delta` events, and on `ModelInteractionParams`, use `.cacheControlOff()` / `.cacheControl(RequestCacheControl.off())` to disable prefix cache writes for a turn while still allowing cached-read lookups.
 
 ### Antigravity Agent & Budget Controls
 
@@ -1190,6 +1194,7 @@ The SDK uses specialized union records instead of untyped `Object` fields to han
 - **`InteractionInput`**: Wraps polymorphic input to an interaction: plain text string, `List<Content>` contents, `List<Turn>` turns, or `List<Step>` steps (`isText()`, `isContents()`, `isTurns()`, `isSteps()`).
 - **`CodeExecutionResult`**: Wraps the output of `Step.CodeExecutionResultStep` as either plain text console output (`String text`) or a multimodal list of content parts (`List<Content> contents`, such as generated plots, images, or files). Inspect via `result.isText()` / `result.isContents()` or directly via `step.resultText()` and `step.resultContents()`.
 - **`DecisionInstructions`**: Wraps `Question` instructions for the Decisions API as either a plain string (`String text`) or `List<Content.TextContent>` blocks (`isText()`, `isBlocks()`, `asText()`).
+- **`CacheControl`**: Wraps request-level prefix caching controls on `ModelInteractionParams` and `Interaction` as either a mode string (`"off"` via `CacheControl.off()`) or a structured `RequestCacheControl` object (`RequestCacheControl.off()`) (`isMode()`, `isConfig()`).
 
 
 

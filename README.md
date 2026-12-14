@@ -109,12 +109,14 @@ GenerationConfig config = GenerationConfig.builder()
     .temperature(0.7)
     .topP(0.9)
     .maxOutputTokens(1024)
+    .streamFunctionCallArguments(true)
     .build();
 
 ModelInteractionParams request = ModelInteractionParams.builder()
     .model("gemini-3.8-flash")
     .input("Write a short story about a brave knight.")
     .generationConfig(config)
+    .cacheControl(CacheControl.off()) // or RequestCacheControl.off() to disable cache writes for this turn
     .build();
 
 Interaction response = client.create(request);
@@ -458,7 +460,7 @@ try {
 > The Gemini Files API (`/v1beta/files`) is supported when initialized with a Gemini Developer API key. On Vertex AI, pass Google Cloud Storage (`gs://...`) URIs directly in content blocks.
 
 ### Speech Recognition, Transcription & Voice-Driven Editing (ASR)
-Dedicated transcription (`ModelOption.GEMINI_3_5_TRANSCRIBE`) and multimodal (`ModelOption.GEMINI_3_8_FLASH`) models support verbatim ASR with speaker diarization, word timestamps, and voice-driven text editing:
+Dedicated transcription (`ModelOption.GEMINI_TRANSCRIBE_1`, `ModelOption.GEMINI_3_5_TRANSCRIBE`) and multimodal (`ModelOption.GEMINI_3_8_FLASH`) models support verbatim ASR with speaker diarization, word timestamps, per-word detected language (`WordInfo.languageCode()`), and voice-driven text editing:
 ```java
 import io.github.glaforge.gemini.interactions.model.Config.GenerationConfig;
 import io.github.glaforge.gemini.interactions.model.Config.SmartTranscriptionMode;
@@ -1088,22 +1090,63 @@ AgentInteractionParams refreshParams = AgentInteractionParams.builder()
 Interaction refreshedInteraction = client.create(refreshParams);
 ```
 
-#### 7. Listing, Retrieving, and Deleting Agents
-The SDK supports standard management CRUD endpoints:
+#### 7. Listing, Updating, Retrieving, and Deleting Agents
+The SDK supports standard management CRUD endpoints, including updating agents (`PATCH /agents/{id}`) and filtering by template:
 
 ```java
-// List agents with pagination
-ListAgentsResponse listResponse = client.listAgents(10, null);
+// List agents with pagination (and optional parent / template filter)
+ListAgentsResponse listResponse = client.listAgents(10, null, "video-agent@v1");
 listResponse.agents().forEach(System.out::println);
 
-// Retrieve agent details
+// Retrieve agent details (including provisioned environmentId)
 Agent retrieved = client.getAgent("my-concise-coder-agent");
+
+// Update an existing custom agent
+Agent updated = client.updateAgent(
+    "my-concise-coder-agent",
+    Agent.builder().description("Updated description").template("video-agent@latest").build(),
+    "description,template"
+);
 
 // Delete custom agent
 client.deleteAgent("my-concise-coder-agent");
 ```
 
-#### 8. Server-Side Handling (InteractionsHandler)
+#### 8. Agent Templates (Reusable Versioned Agents)
+Create reusable, versioned `AgentTemplate` definitions from scratch or by snapshotting an existing agent (`fromAgent`), then instantiate agents from a pinned version (`"video-agent@v1"`) or `"video-agent@latest"`:
+
+```java
+// Create a template (or snapshot an existing agent via .fromAgent("my-agent"))
+AgentTemplate createdTemplate = client.createAgentTemplate(
+    AgentTemplate.builder()
+        .id("video-agent")
+        .baseAgent(ModelOption.ANTIGRAVITY_PREVIEW_09_2026)
+        .systemInstruction("You process and analyze videos.")
+        .description("Reusable video agent template")
+        .build()
+);
+
+// Instantiate an agent from the template
+Agent fromTemplate = client.createAgent(
+    Agent.builder()
+        .id("my-video-agent")
+        .template("video-agent@v1")
+        .environment("remote")
+        .build()
+);
+
+// List, get, update (creates a new immutable version), and delete templates
+ListAgentTemplatesResponse templates = client.listAgentTemplates(20, null);
+AgentTemplate latest = client.getAgentTemplate("video-agent@v1");
+AgentTemplate v2 = client.updateAgentTemplate(
+    "video-agent",
+    AgentTemplate.builder().systemInstruction("Updated instructions").build(),
+    "system_instruction"
+);
+client.deleteAgentTemplate("video-agent");
+```
+
+#### 9. Server-Side Handling (InteractionsHandler)
 
 > [!NOTE]
 > To use `InteractionsHandler`, make sure you have added the `gemini-interactions-server` dependency to your project.
@@ -1643,6 +1686,7 @@ To avoid untyped `Object` fields and provide compile-time safety when working wi
 - **`TranscriptionModeConfiguration`**: Configures audio transcription mode as a preset string or custom config (`isPreset()`, `isCustom()`).
 - **`CodeExecutionResult`**: Encapsulates the output of a `Step.CodeExecutionResultStep` as either plain text output (`String text`) or a list of multimodal content parts (`List<Content> contents`, e.g. generated plots, images, or files). Inspect with `result.isText()` / `result.isContents()` or directly via `step.resultText()` and `step.resultContents()`.
 - **`DecisionInstructions`**: Encapsulates `Question` instructions for the Decisions API as either a plain string (`String text`) or `List<Content.TextContent>` blocks (`isText()`, `isBlocks()`, `asText()`).
+- **`CacheControl`**: Configures request-level prefix caching controls on `ModelInteractionParams` and `Interaction` as either a mode string (`"off"` via `CacheControl.off()`) or a structured `RequestCacheControl` object (`RequestCacheControl.off()`) (`isMode()`, `isConfig()`).
 
 ## License
 Apache 2.0

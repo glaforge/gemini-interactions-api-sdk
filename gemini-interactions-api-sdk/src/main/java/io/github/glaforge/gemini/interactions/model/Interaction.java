@@ -46,6 +46,7 @@ import java.util.Map;
  * @param maxTotalTokens        Max total tokens for the agent run.
  * @param webhookConfig         Optional webhook configuration for receiving notifications when the interaction completes.
  * @param labels                User-defined metadata labels for the interaction.
+ * @param cacheControl          Request-level prefix caching controls for this turn.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record Interaction(
@@ -66,10 +67,56 @@ public record Interaction(
     @JsonProperty("continuation_token") String continuationToken,
     @JsonProperty("max_total_tokens") String maxTotalTokens,
     @JsonProperty("webhook_config") WebhookConfig webhookConfig,
-    Map<String, String> labels
+    Map<String, String> labels,
+    @JsonProperty("cache_control") CacheControl cacheControl
 ) {
     /**
-     * Backward-compatible constructor without maxTotalTokens, webhookConfig, or labels.
+     * Backward-compatible constructor without {@code cacheControl}.
+     *
+     * @param id                    The unique identifier for the interaction.
+     * @param model                 The model used for the interaction.
+     * @param agent                 The agent used for the interaction.
+     * @param agentConfig           The agent configuration.
+     * @param created               Creation timestamp.
+     * @param updated               Last update timestamp.
+     * @param status                The status of the interaction.
+     * @param steps                 List of steps.
+     * @param usage                 Token usage details.
+     * @param previousInteractionId ID of the previous interaction in the conversation.
+     * @param environmentId         ID of the environment.
+     * @param cachedContent         URI of the cached content used.
+     * @param safetySettings        The safety settings to apply.
+     * @param errors                Diagnostic faults or platform errors recorded on the interaction.
+     * @param continuationToken     Opaque token to resume a long decode.
+     * @param maxTotalTokens        Max total tokens for the agent run.
+     * @param webhookConfig         Webhook configuration.
+     * @param labels                User-defined metadata labels.
+     */
+    public Interaction(
+        String id,
+        String model,
+        String agent,
+        Config.AgentConfig agentConfig,
+        Instant created,
+        Instant updated,
+        Status status,
+        List<Step> steps,
+        Usage usage,
+        String previousInteractionId,
+        String environmentId,
+        String cachedContent,
+        List<SafetySetting> safetySettings,
+        List<Events.Error> errors,
+        String continuationToken,
+        String maxTotalTokens,
+        WebhookConfig webhookConfig,
+        Map<String, String> labels
+    ) {
+        this(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, errors, continuationToken, maxTotalTokens, webhookConfig, labels, null);
+    }
+
+    /**
+     * Backward-compatible constructor without maxTotalTokens, webhookConfig, labels, or cacheControl.
      *
      * @param id                    The unique identifier for the interaction.
      * @param model                 The model used for the interaction.
@@ -104,7 +151,7 @@ public record Interaction(
         List<Events.Error> errors,
         String continuationToken
     ) {
-        this(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, errors, continuationToken, null, null, null);
+        this(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, errors, continuationToken, null, null, null, null);
     }
 
     /**
@@ -141,7 +188,7 @@ public record Interaction(
         List<SafetySetting> safetySettings,
         List<Events.Error> errors
     ) {
-        this(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, errors, null, null, null, null);
+        this(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, errors, null, null, null, null, null);
     }
 
     /**
@@ -176,7 +223,7 @@ public record Interaction(
         String cachedContent,
         List<SafetySetting> safetySettings
     ) {
-        this(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, null, null, null, null, null);
+        this(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, null, null, null, null, null, null);
     }
 
     /**
@@ -671,6 +718,7 @@ public record Interaction(
         private String maxTotalTokens;
         private WebhookConfig webhookConfig;
         private Map<String, String> labels;
+        private CacheControl cacheControl;
 
         /** Creates a new Builder. */
         public Builder() {}
@@ -818,11 +866,38 @@ public record Interaction(
         }
 
         /**
+         * Sets request-level prefix caching controls.
+         * @param cacheControl the cache control configuration.
+         * @return this builder.
+         */
+        public Builder cacheControl(CacheControl cacheControl) { this.cacheControl = cacheControl; return this; }
+
+        /**
+         * Sets request-level prefix caching controls from a {@link RequestCacheControl}.
+         * @param cacheControl the structured cache control configuration.
+         * @return this builder.
+         */
+        public Builder cacheControl(RequestCacheControl cacheControl) {
+            this.cacheControl = cacheControl != null ? CacheControl.of(cacheControl) : null;
+            return this;
+        }
+
+        /**
+         * Sets request-level prefix caching controls from a mode string (e.g. {@code "off"}).
+         * @param mode the cache control mode string.
+         * @return this builder.
+         */
+        public Builder cacheControl(String mode) {
+            this.cacheControl = mode != null ? CacheControl.of(mode) : null;
+            return this;
+        }
+
+        /**
          * Builds the Interaction.
          * @return the new Interaction.
          */
         public Interaction build() {
-            return new Interaction(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, errors, continuationToken, maxTotalTokens, webhookConfig, labels);
+            return new Interaction(id, model, agent, agentConfig, created, updated, status, steps, usage, previousInteractionId, environmentId, cachedContent, safetySettings, errors, continuationToken, maxTotalTokens, webhookConfig, labels, cacheControl);
         }
     }
 }

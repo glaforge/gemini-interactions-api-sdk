@@ -243,6 +243,8 @@ public final class ModelOption {
     public static final String GEMINI_ROBOTICS_ER_1_6_PREVIEW = "gemini-robotics-er-1.6-preview";
     /** Model option constant for Gemini Robotics Embodied Reasoning 2 Preview. */
     public static final String GEMINI_ROBOTICS_ER_2_PREVIEW = "gemini-robotics-er-2-preview";
+    /** Model option constant for Gemini Transcribe 1 (pre-recorded audio up to 8 hours, word-level timestamps, 8-speaker diarization, 1,000-term custom vocabulary, and Smart transcription). */
+    public static final String GEMINI_TRANSCRIBE_1 = "gemini-transcribe-1";
     /** Model option constant for Gemma 4 26B A4B IT. */
     public static final String GEMMA_4_26B_A4B_IT = "gemma-4-26b-a4b-it";
     /** Model option constant for Gemma 4 31B IT. */

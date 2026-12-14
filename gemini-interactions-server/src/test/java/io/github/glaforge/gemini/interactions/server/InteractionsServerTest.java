@@ -19,12 +19,14 @@ package io.github.glaforge.gemini.interactions.server;
 import com.sun.net.httpserver.HttpServer;
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
 import io.github.glaforge.gemini.interactions.model.Agent;
+import io.github.glaforge.gemini.interactions.model.AgentTemplate;
 import io.github.glaforge.gemini.interactions.model.Answer;
 import io.github.glaforge.gemini.interactions.model.Decision;
 import io.github.glaforge.gemini.interactions.model.DecisionParams;
 import io.github.glaforge.gemini.interactions.model.Events;
 import io.github.glaforge.gemini.interactions.model.Interaction;
 import io.github.glaforge.gemini.interactions.model.InteractionParams;
+import io.github.glaforge.gemini.interactions.model.ListAgentTemplatesResponse;
 import io.github.glaforge.gemini.interactions.model.ListAgentsResponse;
 import io.github.glaforge.gemini.interactions.model.ListWebhooksResponse;
 import io.github.glaforge.gemini.interactions.model.PingWebhookResponse;
@@ -204,15 +206,73 @@ class InteractionsServerTest {
             }
 
             @Override
-            public ListAgentsResponse listAgents(Integer pageSize, String pageToken) {
+            public ListAgentsResponse listAgents(Integer pageSize, String pageToken, String template) {
                 return new ListAgentsResponse(
-                    Collections.singletonList(getAgent("agent-123")),
+                    Collections.singletonList(
+                        Agent.builder()
+                            .id("agent-123")
+                            .description("Test Description")
+                            .baseAgent("antigravity-preview-09-2026")
+                            .template(template)
+                            .build()
+                    ),
                     "next-token-123"
                 );
             }
 
             @Override
+            public Agent updateAgent(String id, Agent agent) {
+                return Agent.builder()
+                    .id(id)
+                    .description(agent.description())
+                    .baseAgent(agent.baseAgent())
+                    .template(agent.template())
+                    .build();
+            }
+
+            @Override
             public void deleteAgent(String id) {
+                // no-op
+            }
+
+            @Override
+            public AgentTemplate createAgentTemplate(AgentTemplate template) {
+                return AgentTemplate.builder()
+                    .id(template.id() + "@v1")
+                    .baseAgent(template.baseAgent())
+                    .systemInstruction(template.systemInstruction())
+                    .description(template.description())
+                    .build();
+            }
+
+            @Override
+            public AgentTemplate getAgentTemplate(String id) {
+                return AgentTemplate.builder()
+                    .id(id)
+                    .baseAgent("antigravity-preview-09-2026")
+                    .description("Template Description")
+                    .build();
+            }
+
+            @Override
+            public ListAgentTemplatesResponse listAgentTemplates(Integer pageSize, String pageToken) {
+                return new ListAgentTemplatesResponse(
+                    Collections.singletonList(getAgentTemplate("video-agent@v1")),
+                    "tpl-next-token"
+                );
+            }
+
+            @Override
+            public AgentTemplate updateAgentTemplate(String id, AgentTemplate template) {
+                return AgentTemplate.builder()
+                    .id(id + "@v2")
+                    .systemInstruction(template.systemInstruction())
+                    .description(template.description())
+                    .build();
+            }
+
+            @Override
+            public void deleteAgentTemplate(String id) {
                 // no-op
             }
 
@@ -382,6 +442,52 @@ class InteractionsServerTest {
     @Test
     void testDeleteAgent() {
         client.deleteAgent("test-agent"); // Should not throw
+    }
+
+    @Test
+    void testUpdateAgentAndListWithTemplate() {
+        Agent updated = client.updateAgent(
+            "test-agent",
+            Agent.builder().description("Updated desc").template("video-agent@v2").build()
+        );
+        assertEquals("test-agent", updated.id());
+        assertEquals("Updated desc", updated.description());
+        assertEquals("video-agent@v2", updated.template());
+
+        ListAgentsResponse filtered = client.listAgents(10, "start-token", "video-agent@v1");
+        assertEquals(1, filtered.agents().size());
+        assertEquals("video-agent@v1", filtered.agents().get(0).template());
+    }
+
+    @Test
+    void testAgentTemplatesCrud() {
+        AgentTemplate created = client.createAgentTemplate(
+            AgentTemplate.builder()
+                .id("video-agent")
+                .baseAgent("antigravity-preview-09-2026")
+                .systemInstruction("Process video")
+                .description("Video template")
+                .build()
+        );
+        assertEquals("video-agent@v1", created.id());
+        assertEquals("Video template", created.description());
+
+        AgentTemplate fetched = client.getAgentTemplate("video-agent@v1");
+        assertEquals("video-agent@v1", fetched.id());
+        assertEquals("Template Description", fetched.description());
+
+        ListAgentTemplatesResponse list = client.listAgentTemplates(10, null);
+        assertEquals(1, list.agentTemplates().size());
+        assertEquals("tpl-next-token", list.nextPageToken());
+
+        AgentTemplate updated = client.updateAgentTemplate(
+            "video-agent",
+            AgentTemplate.builder().systemInstruction("Updated instruction").build()
+        );
+        assertEquals("video-agent@v2", updated.id());
+        assertEquals("Updated instruction", updated.systemInstruction());
+
+        client.deleteAgentTemplate("video-agent"); // Should not throw
     }
 
     @Test

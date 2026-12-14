@@ -22,11 +22,13 @@ import tools.jackson.databind.json.JsonMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import io.github.glaforge.gemini.interactions.model.Agent;
+import io.github.glaforge.gemini.interactions.model.AgentTemplate;
 import io.github.glaforge.gemini.interactions.model.Decision;
 import io.github.glaforge.gemini.interactions.model.DecisionParams;
 import io.github.glaforge.gemini.interactions.model.Events;
 import io.github.glaforge.gemini.interactions.model.Interaction;
 import io.github.glaforge.gemini.interactions.model.InteractionParams;
+import io.github.glaforge.gemini.interactions.model.ListAgentTemplatesResponse;
 import io.github.glaforge.gemini.interactions.model.ListAgentsResponse;
 import io.github.glaforge.gemini.interactions.model.ListWebhooksResponse;
 import io.github.glaforge.gemini.interactions.model.PingWebhookResponse;
@@ -79,6 +81,8 @@ public abstract class InteractionsHandler implements HttpHandler {
     private static final Pattern PING_WEBHOOK_PATTERN = Pattern.compile(".*/webhooks/([^/]+):ping$");
     // /v1beta/webhooks/{id}:rotateSigningSecret
     private static final Pattern ROTATE_SECRET_PATTERN = Pattern.compile(".*/webhooks/([^/]+):rotateSigningSecret$");
+    // /v1beta/agents/templates/{id}
+    private static final Pattern AGENT_TEMPLATE_ID_PATTERN = Pattern.compile(".*/agents/templates/([^/]+)$");
     // /v1beta/agents/{id}
     private static final Pattern AGENT_ID_PATTERN = Pattern.compile(".*/agents/([^/]+)$");
     // /v1beta/triggers/{id}
@@ -190,6 +194,33 @@ public abstract class InteractionsHandler implements HttpHandler {
                     return;
                 }
 
+                // Agent Templates routing (must be checked before AGENT_ID_PATTERN)
+                if (path.endsWith("/agents/templates")) {
+                    if (method.equalsIgnoreCase("POST")) {
+                        handleCreateAgentTemplate(exchange);
+                    } else if (method.equalsIgnoreCase("GET")) {
+                        handleListAgentTemplates(exchange);
+                    } else {
+                        sendResponse(exchange, 405, "Method Not Allowed");
+                    }
+                    return;
+                }
+
+                Matcher agentTemplateIdMatcher = AGENT_TEMPLATE_ID_PATTERN.matcher(path);
+                if (agentTemplateIdMatcher.matches()) {
+                    String id = agentTemplateIdMatcher.group(1);
+                    if (method.equalsIgnoreCase("GET")) {
+                        handleGetAgentTemplate(exchange, id);
+                    } else if (method.equalsIgnoreCase("PATCH")) {
+                        handleUpdateAgentTemplate(exchange, id);
+                    } else if (method.equalsIgnoreCase("DELETE")) {
+                        handleDeleteAgentTemplate(exchange, id);
+                    } else {
+                        sendResponse(exchange, 405, "Method Not Allowed");
+                    }
+                    return;
+                }
+
                 // Agents routing
                 if (path.endsWith("/agents")) {
                     if (method.equalsIgnoreCase("POST")) {
@@ -207,6 +238,8 @@ public abstract class InteractionsHandler implements HttpHandler {
                     String id = agentIdMatcher.group(1);
                     if (method.equalsIgnoreCase("GET")) {
                         handleGetAgent(exchange, id);
+                    } else if (method.equalsIgnoreCase("PATCH")) {
+                        handleUpdateAgent(exchange, id);
                     } else if (method.equalsIgnoreCase("DELETE")) {
                         handleDeleteAgent(exchange, id);
                     } else {
@@ -451,7 +484,7 @@ public abstract class InteractionsHandler implements HttpHandler {
     private void handleListAgents(HttpExchange exchange) throws IOException {
         try {
             Map<String, String> params = parseQueryParams(exchange.getRequestURI().getRawQuery());
-            ListAgentsResponse response = listAgents(parsePageSize(params), params.get("page_token"));
+            ListAgentsResponse response = listAgents(parsePageSize(params), params.get("page_token"), params.get("template"));
             sendResponse(exchange, 200, response);
         } catch (Exception e) {
             sendResponse(exchange, 500, "Error: " + e.getMessage());
@@ -471,9 +504,71 @@ public abstract class InteractionsHandler implements HttpHandler {
         }
     }
 
+    private void handleUpdateAgent(HttpExchange exchange, String id) throws IOException {
+        try {
+            Agent agent = objectMapper.readValue(exchange.getRequestBody(), Agent.class);
+            Agent updated = updateAgent(id, agent);
+            sendResponse(exchange, 200, updated);
+        } catch (Exception e) {
+            sendResponse(exchange, 400, "Invalid Request: " + e.getMessage());
+        }
+    }
+
     private void handleDeleteAgent(HttpExchange exchange, String id) throws IOException {
         try {
             deleteAgent(id);
+            exchange.sendResponseHeaders(204, -1);
+        } catch (Exception e) {
+            sendResponse(exchange, 500, "Error: " + e.getMessage());
+        }
+    }
+
+    private void handleCreateAgentTemplate(HttpExchange exchange) throws IOException {
+        try {
+            AgentTemplate template = objectMapper.readValue(exchange.getRequestBody(), AgentTemplate.class);
+            AgentTemplate created = createAgentTemplate(template);
+            sendResponse(exchange, 200, created);
+        } catch (Exception e) {
+            sendResponse(exchange, 400, "Invalid Request: " + e.getMessage());
+        }
+    }
+
+    private void handleListAgentTemplates(HttpExchange exchange) throws IOException {
+        try {
+            Map<String, String> params = parseQueryParams(exchange.getRequestURI().getRawQuery());
+            ListAgentTemplatesResponse response = listAgentTemplates(parsePageSize(params), params.get("page_token"));
+            sendResponse(exchange, 200, response);
+        } catch (Exception e) {
+            sendResponse(exchange, 500, "Error: " + e.getMessage());
+        }
+    }
+
+    private void handleGetAgentTemplate(HttpExchange exchange, String id) throws IOException {
+        try {
+            AgentTemplate template = getAgentTemplate(id);
+            if (template != null) {
+                sendResponse(exchange, 200, template);
+            } else {
+                sendResponse(exchange, 404, "AgentTemplate not found");
+            }
+        } catch (Exception e) {
+            sendResponse(exchange, 500, "Error: " + e.getMessage());
+        }
+    }
+
+    private void handleUpdateAgentTemplate(HttpExchange exchange, String id) throws IOException {
+        try {
+            AgentTemplate template = objectMapper.readValue(exchange.getRequestBody(), AgentTemplate.class);
+            AgentTemplate updated = updateAgentTemplate(id, template);
+            sendResponse(exchange, 200, updated);
+        } catch (Exception e) {
+            sendResponse(exchange, 400, "Invalid Request: " + e.getMessage());
+        }
+    }
+
+    private void handleDeleteAgentTemplate(HttpExchange exchange, String id) throws IOException {
+        try {
+            deleteAgentTemplate(id);
             exchange.sendResponseHeaders(204, -1);
         } catch (Exception e) {
             sendResponse(exchange, 500, "Error: " + e.getMessage());
@@ -743,10 +838,79 @@ public abstract class InteractionsHandler implements HttpHandler {
     }
 
     /**
+     * Lists custom Agents with an optional template filter.
+     * @param pageSize  The maximum number of agents to return.
+     * @param pageToken A page token.
+     * @param template  Optional template filter.
+     * @return The ListAgentsResponse.
+     */
+    public ListAgentsResponse listAgents(Integer pageSize, String pageToken, String template) {
+        return listAgents(pageSize, pageToken);
+    }
+
+    /**
+     * Updates an existing custom Agent.
+     * @param id    The agent ID.
+     * @param agent The updated agent definition.
+     * @return The updated Agent.
+     */
+    public Agent updateAgent(String id, Agent agent) {
+        throw new UnsupportedOperationException("Not implemented");
+    }
+
+    /**
      * Deletes a custom Agent by ID.
      * @param id The agent ID.
      */
     public void deleteAgent(String id) {
+        throw new UnsupportedOperationException("Not implemented");
+    }
+
+    // --- Agent Template methods ---
+
+    /**
+     * Creates a new AgentTemplate.
+     * @param template The agent template to create.
+     * @return The created AgentTemplate.
+     */
+    public AgentTemplate createAgentTemplate(AgentTemplate template) {
+        throw new UnsupportedOperationException("Not implemented");
+    }
+
+    /**
+     * Retrieves a specific AgentTemplate by ID.
+     * @param id The agent template ID.
+     * @return The AgentTemplate, or null if not found.
+     */
+    public AgentTemplate getAgentTemplate(String id) {
+        throw new UnsupportedOperationException("Not implemented");
+    }
+
+    /**
+     * Lists AgentTemplates.
+     * @param pageSize  The maximum number of agent templates to return.
+     * @param pageToken A page token.
+     * @return The ListAgentTemplatesResponse.
+     */
+    public ListAgentTemplatesResponse listAgentTemplates(Integer pageSize, String pageToken) {
+        throw new UnsupportedOperationException("Not implemented");
+    }
+
+    /**
+     * Updates an existing AgentTemplate by creating a new immutable version.
+     * @param id       The agent template ID.
+     * @param template The updated agent template definition.
+     * @return The updated AgentTemplate.
+     */
+    public AgentTemplate updateAgentTemplate(String id, AgentTemplate template) {
+        throw new UnsupportedOperationException("Not implemented");
+    }
+
+    /**
+     * Deletes an AgentTemplate and all its versions.
+     * @param id The agent template ID.
+     */
+    public void deleteAgentTemplate(String id) {
         throw new UnsupportedOperationException("Not implemented");
     }
 

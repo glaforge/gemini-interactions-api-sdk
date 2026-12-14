@@ -90,6 +90,7 @@ public class InteractionParams {
      * @param environment           The environment configuration or ID for the interaction.
      * @param webhookConfig         Webhook configuration for receiving completion notifications.
      * @param labels                User-defined metadata labels for the interaction.
+     * @param cacheControl          Request-level prefix caching controls for this turn.
      */
     @JsonDeserialize
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -111,11 +112,60 @@ public class InteractionParams {
         @JsonProperty("continuation_token") String continuationToken,
         BaseEnvironment environment,
         @JsonProperty("webhook_config") WebhookConfig webhookConfig,
-        Map<String, String> labels
+        Map<String, String> labels,
+        @JsonProperty("cache_control") CacheControl cacheControl
     ) implements Request {
 
         /**
-         * Backward-compatible constructor without environment, webhookConfig, or labels.
+         * Backward-compatible constructor without {@code cacheControl}.
+         *
+         * @param model                 The model.
+         * @param input                 The input.
+         * @param generationConfig      The generation config.
+         * @param tools                 The tools.
+         * @param stream                Whether to stream.
+         * @param store                 Whether to store.
+         * @param background            Whether background.
+         * @param systemInstruction     The system instruction.
+         * @param responseModalities    The response modalities.
+         * @param responseFormat        The response format.
+         * @param previousInteractionId The previous interaction id.
+         * @param serviceTier           The service tier.
+         * @param cachedContent         The cached content.
+         * @param safetySettings        The safety settings.
+         * @param continuationToken     The continuation token.
+         * @param environment           The environment configuration or ID.
+         * @param webhookConfig         The webhook configuration.
+         * @param labels                The labels map.
+         */
+        public ModelInteractionParams(
+            String model,
+            InteractionInput input,
+            Config.GenerationConfig generationConfig,
+            List<Tool> tools,
+            Boolean stream,
+            Boolean store,
+            Boolean background,
+            String systemInstruction,
+            List<Interaction.Modality> responseModalities,
+            Config.ResponseFormat responseFormat,
+            String previousInteractionId,
+            ServiceTier serviceTier,
+            String cachedContent,
+            List<SafetySetting> safetySettings,
+            String continuationToken,
+            BaseEnvironment environment,
+            WebhookConfig webhookConfig,
+            Map<String, String> labels
+        ) {
+            this(model, input, generationConfig, tools, stream, store, background,
+                systemInstruction, responseModalities, responseFormat,
+                previousInteractionId, serviceTier, cachedContent, safetySettings, continuationToken,
+                environment, webhookConfig, labels, null);
+        }
+
+        /**
+         * Backward-compatible constructor without environment, webhookConfig, labels, or cacheControl.
          *
          * @param model                 The model.
          * @param input                 The input.
@@ -153,7 +203,7 @@ public class InteractionParams {
             this(model, input, generationConfig, tools, stream, store, background,
                 systemInstruction, responseModalities, responseFormat,
                 previousInteractionId, serviceTier, cachedContent, safetySettings, continuationToken,
-                null, null, null);
+                null, null, null, null);
         }
 
         /**
@@ -193,7 +243,7 @@ public class InteractionParams {
             this(model, input, generationConfig, tools, stream, store, background,
                 systemInstruction, responseModalities, responseFormat,
                 previousInteractionId, serviceTier, cachedContent, safetySettings, null,
-                null, null, null);
+                null, null, null, null);
         }
 
         /**
@@ -233,7 +283,7 @@ public class InteractionParams {
             this(model, input != null ? InteractionInput.of(input) : null, generationConfig, tools,
                 stream, store, background, systemInstruction, responseModalities, responseFormat,
                 previousInteractionId, serviceTier, cachedContent, safetySettings, null,
-                null, null, null);
+                null, null, null, null);
         }
 
         /**
@@ -264,6 +314,7 @@ public class InteractionParams {
             private BaseEnvironment environment;
             private WebhookConfig webhookConfig;
             private Map<String, String> labels;
+            private CacheControl cacheControl;
 
             /**
               * Sets the model.
@@ -596,12 +647,55 @@ public class InteractionParams {
             }
 
             /**
+             * Sets request-level prefix caching controls for this turn.
+             *
+             * @param cacheControl The cache control configuration.
+             * @return This builder.
+             */
+            public Builder cacheControl(CacheControl cacheControl) {
+                this.cacheControl = cacheControl;
+                return this;
+            }
+
+            /**
+             * Sets request-level prefix caching controls using a structured {@link RequestCacheControl}.
+             *
+             * @param cacheControl The structured cache control configuration.
+             * @return This builder.
+             */
+            public Builder cacheControl(RequestCacheControl cacheControl) {
+                this.cacheControl = cacheControl != null ? CacheControl.of(cacheControl) : null;
+                return this;
+            }
+
+            /**
+             * Sets request-level prefix caching controls using a mode string (e.g. {@code "off"}).
+             *
+             * @param mode The cache control mode string.
+             * @return This builder.
+             */
+            public Builder cacheControl(String mode) {
+                this.cacheControl = mode != null ? CacheControl.of(mode) : null;
+                return this;
+            }
+
+            /**
+             * Disables all cache writes for this turn while still allowing cached-read lookups.
+             *
+             * @return This builder.
+             */
+            public Builder cacheControlOff() {
+                this.cacheControl = CacheControl.off();
+                return this;
+            }
+
+            /**
              * Builds the CreateModelInteractionParams.
              *
              * @return The CreateModelInteractionParams parameters.
              */
             public ModelInteractionParams build() {
-                return new ModelInteractionParams(model, input, generationConfig, tools, stream, store, background, systemInstruction, responseModalities, responseFormat, previousInteractionId, serviceTier, cachedContent, safetySettings, continuationToken, environment, webhookConfig, labels);
+                return new ModelInteractionParams(model, input, generationConfig, tools, stream, store, background, systemInstruction, responseModalities, responseFormat, previousInteractionId, serviceTier, cachedContent, safetySettings, continuationToken, environment, webhookConfig, labels, cacheControl);
             }
         }
     }
