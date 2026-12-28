@@ -26,7 +26,7 @@ import java.util.Map;
  * Request parameters for evaluating structured decision questions via the Gemini Decisions API
  * ({@code POST /v1beta/decisions}).
  *
- * @param model     The decision model ID (defaults to {@link ModelOption#GEMINI_DECISION_1}).
+ * @param model     The decision model ID (defaults to {@link ModelOption#GEMINI_DECISION_2}).
  * @param input     Shared context evaluated once across all questions (text or multimodal {@link Content} blocks).
  * @param questions Map of caller-defined question keys ({@code [A-Za-z0-9_-]+}, 1 to 1,000 questions) to {@link Question} definitions.
  */
@@ -55,7 +55,7 @@ public record DecisionParams(
     }
 
     /**
-     * Creates a new builder for {@link DecisionParams}, pre-configured with {@link ModelOption#GEMINI_DECISION_1}.
+     * Creates a new builder for {@link DecisionParams}, pre-configured with {@link ModelOption#GEMINI_DECISION_2}.
      *
      * @return A new {@link Builder}.
      */
@@ -67,7 +67,7 @@ public record DecisionParams(
      * Fluent builder for {@link DecisionParams}.
      */
     public static class Builder {
-        private String model = ModelOption.GEMINI_DECISION_1;
+        private String model = ModelOption.GEMINI_DECISION_2;
         private InteractionInput input;
         private final Map<String, Question> questions = new LinkedHashMap<>();
 
@@ -75,9 +75,9 @@ public record DecisionParams(
         public Builder() {}
 
         /**
-         * Sets the decision model ID (defaults to {@link ModelOption#GEMINI_DECISION_1}).
+         * Sets the decision model ID (defaults to {@link ModelOption#GEMINI_DECISION_2}).
          *
-         * @param model The model ID (e.g. {@code "gemini-decision-1"}).
+         * @param model The model ID (e.g. {@code "gemini-decision-2"}).
          * @return This builder.
          */
         public Builder model(String model) {

@@ -30,7 +30,7 @@ import java.util.Map;
  * <p>
  * Every answer matches the type of its corresponding question:
  * <ul>
- *   <li>{@link NoulAnswer} ({@code "noul"}) — Calibrated probability of yes ({@code 0.01..0.99}) and confidence.</li>
+ *   <li>{@link NoulAnswer} ({@code "noul"}) — Calibrated probability of yes ({@code 0..1}) and confidence.</li>
  *   <li>{@link ChoiceAnswer} ({@code "choice"}) — Top option, per-option probabilities, and confidence.</li>
  *   <li>{@link ScoreAnswer} ({@code "score"}) — Probability-weighted expected score, level legend, per-level probabilities, and confidence.</li>
  * </ul>
@@ -64,8 +64,8 @@ public sealed interface Answer permits
      * Answer to a yes/no ({@code "noul"}) question.
      *
      * @param type       The answer type ({@code "noul"}).
-     * @param noul       Calibrated probability ({@code 0.01} to {@code 0.99}) that the answer is yes.
-     * @param confidence Estimated probability ({@code 0} to {@code 1}) that the top answer is right ({@code max(noul, 1 - noul)}).
+     * @param noul       Calibrated probability ({@code 0} to {@code 1}) that the answer is yes.
+     * @param confidence Closed-world confidence score in {@code [0, 1]}, equal to {@code max(noul, 1 - noul)}.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record NoulAnswer(
@@ -89,7 +89,7 @@ public sealed interface Answer permits
         /**
          * Creates a NoulAnswer.
          *
-         * @param noul       Calibrated probability of yes ({@code 0.01} to {@code 0.99}).
+         * @param noul       Calibrated probability of yes ({@code 0} to {@code 1}).
          * @param confidence Confidence score.
          */
         public NoulAnswer(double noul, double confidence) {
@@ -99,7 +99,7 @@ public sealed interface Answer permits
         /**
          * Returns the calibrated probability that the answer is yes (alias for {@link #noul()}).
          *
-         * @return Probability of yes ({@code 0.01} to {@code 0.99}).
+         * @return Probability of yes ({@code 0} to {@code 1}).
          */
         public double yesProbability() {
             return noul;
@@ -163,7 +163,8 @@ public sealed interface Answer permits
      * @param score         Probability-weighted expected level index (starting from {@code 0}).
      * @param legend        Map of level index string (e.g. {@code "0"}, {@code "1"}) to its rubric description.
      * @param probabilities Calibrated probabilities across all level indices (summing to 1).
-     * @param confidence    Estimated probability ({@code 0} to {@code 1}) of the most probable discrete level.
+     * @param confidence    Closed-world confidence score in {@code [0, 1]}: depending on the model, either how tightly
+     *                      predictions cluster around {@code score}, or {@code p_max} (the highest probability in {@code probabilities}).
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ScoreAnswer(

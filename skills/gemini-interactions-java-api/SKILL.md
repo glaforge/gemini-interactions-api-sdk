@@ -1,6 +1,6 @@
 ---
 name: gemini-interactions-java-api
-description: Guides the usage of Gemini Interactions API Java SDK. Use when the user wants to use the stateful, server-managed Interactions API or Decisions API for multi-turn conversations, background execution, streaming, structured output, calibrated decision routing/scoring (gemini-decision-1), function calling, multimodal generation, and agent interactions using Java.
+description: Guides the usage of Gemini Interactions API Java SDK. Use when the user wants to use the stateful, server-managed Interactions API or Decisions API for multi-turn conversations, background execution, streaming, structured output, calibrated decision routing/scoring (gemini-decision-2), function calling, multimodal generation (including Lyria 4 music generation), and agent interactions using Java.
 ---
 
 # Gemini Interactions API Java SDK Skill
@@ -196,9 +196,9 @@ if (video != null) {
 }
 ```
 
-### Agentic & Static Video Understanding
+### Agentic, Auto & Static Video Understanding
 
-Enable model-driven dynamic video navigation (`"processing": "agentic"`) to let Gemini models actively inspect video segments, jump timestamps, and zoom in on details with sub-second accuracy, or use `StaticMediaProcessing(startOffset, endOffset, fps, List.of(VideoContentLayer.FRAMES, VideoContentLayer.AUDIO, VideoContentLayer.TRANSCRIPT))` for static extraction:
+Enable model-driven dynamic video navigation (`MediaProcessingConfiguration.agentic()` / `"agentic"`), let the server automatically select static or agentic processing per video duration (`MediaProcessingConfiguration.auto()` / `"auto"`), or use `StaticMediaProcessing(startOffset, endOffset, fps, List.of(VideoContentLayer.FRAMES, VideoContentLayer.AUDIO, VideoContentLayer.TRANSCRIPT))` for static extraction:
 
 ```java
 import io.github.glaforge.gemini.interactions.GeminiInteractionsClient;
@@ -215,11 +215,11 @@ Content.VideoContent videoInput = new Content.VideoContent(
     "video/mp4",
     "sample_clip",
     Content.Resolution.HIGH,
-    MediaProcessingConfiguration.of("agentic") // or pass "agentic" string directly
+    MediaProcessingConfiguration.auto() // or agentic(), staticMode(), or "auto"/"agentic"/"static"
 );
 
 ModelInteractionParams request = ModelInteractionParams.builder()
-    .model(ModelOption.GEMINI_3_8_FLASH)
+    .model(ModelOption.GEMINI_4_HYDROGEN)
     .input(
         new TextContent("At what exact timestamp does the singer start dancing?"),
         videoInput
@@ -1063,9 +1063,9 @@ if ((interaction.status().requiresContinuation() || interaction.status().isIncom
 }
 ```
 
-### Decisions API (`gemini-decision-1`)
+### Decisions API (`gemini-decision-2`)
 
-Use `client.createDecision(DecisionParams)` (`POST /v1beta/decisions`) to evaluate one or more independent typed questions (`noul` yes/no, `choice` categorical, and `score` ordered rubric) in parallel against a shared text or multimodal input with calibrated probabilities, confidence scores, and zero output tokens:
+Use `client.createDecision(DecisionParams)` (`POST /v1beta/decisions`) to evaluate one or more independent typed questions (`noul` yes/no with calibrated probability in `[0, 1]`, `choice` categorical, and `score` ordered rubric where `confidence` reflects model-dependent clustering around `score` or `p_max`) in parallel against a shared text or multimodal input with zero output tokens:
 
 ```java
 import io.github.glaforge.gemini.interactions.model.Answer;
@@ -1076,7 +1076,7 @@ import io.github.glaforge.gemini.interactions.model.Decision;
 import io.github.glaforge.gemini.interactions.model.DecisionParams;
 import java.util.Map;
 
-DecisionParams params = DecisionParams.builder() // Defaults to ModelOption.GEMINI_DECISION_1
+DecisionParams params = DecisionParams.builder() // Defaults to ModelOption.GEMINI_DECISION_2
     .input(
         new TextContent("Order #8821: Left earcup audio cuts out. Fix today or I cancel!"),
         new ImageContent(photoBytes, "image/jpeg", Resolution.LOW)
@@ -1186,7 +1186,7 @@ The SDK uses specialized union records instead of untyped `Object` fields to han
 - **`SpeechConfiguration`**: Wraps either single-speaker `List<SpeechConfig>` or multi-speaker `SpeakerConfig` (`isSingleSpeaker()`, `isMultiSpeaker()`).
 - **`NetworkConfiguration`**: Wraps either a preset network string (e.g. `"disabled"`, `"allow_all"`) or custom `EnvironmentNetworkEgressAllowlist` (`isPreset()`, `isCustom()`). `EnvironmentNetworkEgressAllowlist` also supports `EnvironmentNetworkEgressAllowlist.disabled()` (`{"allowlist": "disabled"}`) as well as `EnvironmentNetworkEgressAllowlist.of(AllowlistEntry...)`.
 - **`BaseEnvironment`**: Wraps either a preset base environment string (e.g. `"default"`, `"remote"`) or custom `EnvironmentConfig` (`isPreset()`, `isCustom()`).
-- **`MediaProcessingConfiguration`**: Wraps either a preset media mode string (e.g. `"static"`, `"agentic"`) or custom `Content.MediaProcessing` (`StaticMediaProcessing`, including video `contentLayers`) (`isPreset()`, `isCustom()`).
+- **`MediaProcessingConfiguration`**: Wraps either a preset media mode string (`"static"`, `"agentic"`, `"auto"`, via `staticMode()`, `agentic()`, `auto()`) or custom `Content.MediaProcessing` (`StaticMediaProcessing`, including video `contentLayers`) (`isPreset()`, `isCustom()`).
 - **`AudioProcessingConfiguration`**: Wraps either a preset audio processing string (e.g. `"static"`) or custom `Content.AudioMediaProcessing` (`AudioStaticMediaProcessing` with `startOffset` / `endOffset`) (`isPreset()`, `isCustom()`).
 - **`DocumentProcessingConfiguration`**: Wraps either a preset document processing string (e.g. `"static"`) or custom `Content.DocumentMediaProcessing` (`DocumentStaticMediaProcessing` with `PageProcessingOptions` / `SpreadsheetProcessingOptions`) (`isPreset()`, `isCustom()`).
 - **`TranscriptionModeConfiguration`**: Wraps either a preset transcription mode string (e.g. `"verbatim"`, `"smart"`) or custom `SmartTranscriptionMode` (including `SmartTranscriptionMode.withSourceText(...)`) / `VerbatimTranscriptionMode` (`isPreset()`, `isCustom()`).

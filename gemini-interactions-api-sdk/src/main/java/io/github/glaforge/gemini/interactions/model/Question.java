@@ -32,7 +32,7 @@ import java.util.Map;
  * <p>
  * Every question uses one of three question types:
  * <ul>
- *   <li>{@link NoulQuestion} ({@code "noul"}) — Yes/no question returning calibrated probability {@code 0.01..0.99}.</li>
+ *   <li>{@link NoulQuestion} ({@code "noul"}) — Yes/no question returning calibrated probability {@code 0..1}.</li>
  *   <li>{@link ChoiceQuestion} ({@code "choice"}) — Picks one option from a fixed map of options.</li>
  *   <li>{@link ScoreQuestion} ({@code "score"}) — Rates input across ordered rubric levels (indexed starting at 0).</li>
  * </ul>

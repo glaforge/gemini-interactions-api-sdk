@@ -195,6 +195,8 @@ public final class ModelOption {
     public static final String GEMINI_4_NEON = "gemini-4-neon";
     /** Model option constant for Gemini Decision 1 (used with the Gemini Decisions API). */
     public static final String GEMINI_DECISION_1 = "gemini-decision-1";
+    /** Model option constant for Gemini Decision 2 (used with the Gemini Decisions API). */
+    public static final String GEMINI_DECISION_2 = "gemini-decision-2";
     /** Model option constant for Gemini Embedding 001. */
     public static final String GEMINI_EMBEDDING_001 = "gemini-embedding-001";
     /** Model option constant for Gemini Embedding 2. */
@@ -274,8 +276,10 @@ public final class ModelOption {
     public static final String LYRIA_3_CLIP_PREVIEW = "lyria-3-clip-preview";
     /** Model option constant for Lyria 3 Pro Preview. */
     public static final String LYRIA_3_PRO_PREVIEW = "lyria-3-pro-preview";
-    /** Model option constant for Lyria 3.5. */
+    /** Model option constant for Lyria 3.5 (previous-generation music generation model, optimized for full-length songs with complex structural coherence). */
     public static final String LYRIA_3_5 = "lyria-3.5";
+    /** Model option constant for Lyria 4 (next-generation music generation model for full-length songs with instrumental audio references and multi-turn editing). */
+    public static final String LYRIA_4 = "lyria-4";
     /** Model option constant. */
     public static final String NANO_BANANA_PRO_PREVIEW = "nano-banana-pro-preview";
     /**

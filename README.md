@@ -700,8 +700,8 @@ ListVoicesResponse voices = client.listVoices(VoiceListFilter.builder()
 > [!NOTE]
 > Custom stored voices (`store = true`) expire after 1 year of inactivity. Using a stored voice in speech synthesis or as a `base_voice` in `createVoice` automatically extends its `expireTime`. Catalog prebuilt voices do not expire.
 
-### Agentic & Static Video Understanding
-Enable model-driven dynamic video navigation (`"processing": "agentic"`) to let Gemini models actively search, zoom, and inspect video segments, or configure `StaticMediaProcessing` with segment offsets, FPS, and `VideoContentLayer` extraction (`FRAMES`, `AUDIO`, `TRANSCRIPT`):
+### Agentic, Auto & Static Video Understanding
+Enable model-driven dynamic video navigation (`MediaProcessingConfiguration.agentic()` / `"agentic"`), let the server automatically pick static or agentic processing based on video duration (`MediaProcessingConfiguration.auto()` / `"auto"`), or configure `StaticMediaProcessing` with segment offsets, FPS, and `VideoContentLayer` extraction (`FRAMES`, `AUDIO`, `TRANSCRIPT`):
 
 ```java
 import io.github.glaforge.gemini.interactions.model.*;
@@ -715,11 +715,11 @@ Content.VideoContent videoInput = new Content.VideoContent(
     "video/mp4",
     "sample_clip",
     Content.Resolution.HIGH,
-    MediaProcessingConfiguration.of("agentic")
+    MediaProcessingConfiguration.auto() // or MediaProcessingConfiguration.agentic() / MediaProcessingConfiguration.staticMode()
 );
 
 ModelInteractionParams request = ModelInteractionParams.builder()
-    .model(ModelOption.GEMINI_3_8_FLASH)
+    .model(ModelOption.GEMINI_4_HYDROGEN)
     .input(
         new TextContent("What happens at the key moment of this video?"),
         videoInput
@@ -740,15 +740,18 @@ for (Step step : response.steps()) {
 ```
 
 ### Lyria Music Generation
+Generate full-length songs with `ModelOption.LYRIA_4` (supporting instrumental audio references and multi-turn editing), `ModelOption.LYRIA_3_5`, or clip-based preview models:
+
 ```java
 import io.github.glaforge.gemini.interactions.model.Content.*;
 import io.github.glaforge.gemini.interactions.model.InteractionParams.ModelInteractionParams;
 import io.github.glaforge.gemini.interactions.model.Interaction.Modality;
+import io.github.glaforge.gemini.interactions.model.ModelOption;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
 ModelInteractionParams request = ModelInteractionParams.builder()
-    .model("models/lyria-3-clip-preview")
+    .model(ModelOption.LYRIA_4)
     .input("An epic song with opera voices about a quest. Deep synths and a speeding up tempo.")
     .responseModalities(Modality.AUDIO, Modality.TEXT)
     .build();
@@ -1613,9 +1616,9 @@ ModelInteractionParams params = ModelInteractionParams.builder()
     .build();
 ```
 
-### Decisions API (`gemini-decision-1`)
+### Decisions API (`gemini-decision-2`)
 
-When your application needs calibrated probabilities and confidence scores to branch, route, triage, or enforce guardrails — rather than generating prose — use `client.createDecision(DecisionParams)` (`POST /v1beta/decisions`). It evaluates multiple independent questions (`noul` yes/no, `choice` categorical, and `score` ordered rubric) in parallel against a shared text or multimodal input in a single forward pass with **zero output tokens**:
+When your application needs calibrated probabilities (`[0, 1]`) and confidence scores to branch, route, triage, or enforce guardrails — rather than generating prose — use `client.createDecision(DecisionParams)` (`POST /v1beta/decisions`). It evaluates multiple independent questions (`noul` yes/no, `choice` categorical, and `score` ordered rubric) in parallel against a shared text or multimodal input in a single forward pass with **zero output tokens**:
 
 ```java
 import io.github.glaforge.gemini.interactions.model.Answer;
@@ -1626,7 +1629,7 @@ import io.github.glaforge.gemini.interactions.model.Decision;
 import io.github.glaforge.gemini.interactions.model.DecisionParams;
 import java.util.Map;
 
-DecisionParams params = DecisionParams.builder() // Defaults to ModelOption.GEMINI_DECISION_1
+DecisionParams params = DecisionParams.builder() // Defaults to ModelOption.GEMINI_DECISION_2
     .input(
         new TextContent("Order #8821 (Gold tier): Audio cuts out on left earcup. Fix today or I cancel!"),
         new ImageContent(photoBytes, "image/jpeg", Resolution.LOW)
@@ -1682,7 +1685,7 @@ To avoid untyped `Object` fields and provide compile-time safety when working wi
 - **`ToolChoiceConfiguration`**: Configures tool choice mode as either a preset string (`"auto"`, `"any"`, `"none"`, `"validated"`) or detailed `Tool.ToolChoiceConfig` (`isMode()`, `isConfig()`).
 - **`SpeechConfiguration`**: Encapsulates speech config as single-speaker `List<SpeechConfig>` or multi-speaker `SpeakerConfig` (`isSingleSpeaker()`, `isMultiSpeaker()`).
 - **`NetworkConfiguration`**: Configures environment networking as a preset string (e.g. `"disabled"`, `"allow_all"`) or custom allowlist `EnvironmentNetworkEgressAllowlist` (`isPreset()`, `isCustom()`).
-- **`MediaProcessingConfiguration`**: Configures media mode as a preset string (e.g. `"static"`, `"agentic"`) or custom `Content.MediaProcessing` (`isPreset()`, `isCustom()`).
+- **`MediaProcessingConfiguration`**: Configures media mode as a preset string (`"static"`, `"agentic"`, `"auto"`, via `staticMode()`, `agentic()`, `auto()`) or custom `Content.MediaProcessing` (`isPreset()`, `isCustom()`).
 - **`TranscriptionModeConfiguration`**: Configures audio transcription mode as a preset string or custom config (`isPreset()`, `isCustom()`).
 - **`CodeExecutionResult`**: Encapsulates the output of a `Step.CodeExecutionResultStep` as either plain text output (`String text`) or a list of multimodal content parts (`List<Content> contents`, e.g. generated plots, images, or files). Inspect with `result.isText()` / `result.isContents()` or directly via `step.resultText()` and `step.resultContents()`.
 - **`DecisionInstructions`**: Encapsulates `Question` instructions for the Decisions API as either a plain string (`String text`) or `List<Content.TextContent>` blocks (`isText()`, `isBlocks()`, `asText()`).

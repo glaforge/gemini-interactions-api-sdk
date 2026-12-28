@@ -99,14 +99,14 @@ class DecisionsTest {
             )
             .build();
 
-        assertEquals(ModelOption.GEMINI_DECISION_1, params.model());
+        assertEquals(ModelOption.GEMINI_DECISION_2, params.model());
         assertTrue(params.input().isText());
         assertEquals(4, params.questions().size());
 
         String json = mapper.writeValueAsString(params);
         JsonNode root = mapper.readTree(json);
 
-        assertEquals("gemini-decision-1", root.get("model").asText());
+        assertEquals("gemini-decision-2", root.get("model").asText());
         assertEquals("I was charged twice and the app crashed.", root.get("input").asText());
 
         JsonNode isDefect = root.get("questions").get("is_defect");
@@ -131,7 +131,7 @@ class DecisionsTest {
 
         // Round-trip deserialization
         DecisionParams roundTrip = mapper.readValue(json, DecisionParams.class);
-        assertEquals("gemini-decision-1", roundTrip.model());
+        assertEquals("gemini-decision-2", roundTrip.model());
         assertInstanceOf(Question.NoulQuestion.class, roundTrip.questions().get("is_defect"));
         assertInstanceOf(Question.ChoiceQuestion.class, roundTrip.questions().get("department"));
         assertInstanceOf(Question.ScoreQuestion.class, roundTrip.questions().get("severity"));
@@ -325,7 +325,7 @@ class DecisionsTest {
         assertEquals("POST", recorded.getMethod());
         assertEquals("/v1beta/decisions", recorded.getPath());
         assertEquals("test-api-key", recorded.getHeader("x-goog-api-key"));
-        assertTrue(recorded.getBody().readUtf8().contains("\"gemini-decision-1\""));
+        assertTrue(recorded.getBody().readUtf8().contains("\"gemini-decision-2\""));
 
         // Verify HTTP 400 safety block surfaces as GeminiInteractionsException
         mockServer.enqueue(new MockResponse()

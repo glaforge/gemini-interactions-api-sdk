@@ -46,7 +46,7 @@ import java.util.Map;
  * @param maxTotalTokens        Max total tokens for the agent run.
  * @param webhookConfig         Optional webhook configuration for receiving notifications when the interaction completes.
  * @param labels                User-defined metadata labels for the interaction.
- * @param cacheControl          Request-level prefix caching controls for this turn.
+ * @param cacheControl          Request-level prefix caching controls for this turn (write-only in the OpenAPI schema; set via {@link InteractionParams.ModelInteractionParams} and not returned in server responses).
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record Interaction(

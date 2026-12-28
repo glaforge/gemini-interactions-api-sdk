@@ -2383,7 +2383,7 @@ public class GeminiInteractionsClient {
      * against a shared multimodal {@code input} using the Gemini Decisions API ({@code POST /v1beta/decisions}).
      * <p>
      * Note: The Decisions API is currently available on the Gemini Developer API ({@code v1beta}) with
-     * {@link ModelOption#GEMINI_DECISION_1}.
+     * {@link ModelOption#GEMINI_DECISION_2} (and {@link ModelOption#GEMINI_DECISION_1}).
      *
      * @param request The {@link DecisionParams} request specifying model, shared input, and questions.
      * @return The evaluated {@link Decision} containing calibrated probabilities, confidence scores, and token usage.

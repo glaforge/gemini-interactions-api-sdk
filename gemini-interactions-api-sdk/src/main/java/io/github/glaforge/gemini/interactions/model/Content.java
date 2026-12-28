@@ -1383,7 +1383,7 @@ public sealed interface Content permits
      * @param mimeType   MIME type of the video.
      * @param name       Optional user-defined name for this content block.
      * @param resolution Resolution of the video.
-     * @param processing How the model processes this video for understanding (MediaProcessing or String like "static" / "agentic").
+     * @param processing How the model processes this video for understanding (MediaProcessing or String like "static", "agentic", or "auto").
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record VideoContent(

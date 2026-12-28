@@ -24,7 +24,8 @@ import io.github.glaforge.gemini.interactions.model.deserializer.MediaProcessing
 
 /**
  * Type-safe media processing configuration for media content, representing either a preset
- * name (e.g. "static", "agentic") or a detailed {@link Content.MediaProcessing} object.
+ * name (e.g. {@code "static"}, {@code "agentic"}, {@code "auto"}) or a detailed
+ * {@link Content.MediaProcessing} object.
  *
  * @param preset Predefined media processing mode string (or null if custom processing config).
  * @param config Custom media processing configuration (or null if preset).
@@ -54,6 +55,36 @@ public record MediaProcessingConfiguration(
      */
     public static MediaProcessingConfiguration of(Content.MediaProcessing config) {
         return new MediaProcessingConfiguration(null, config);
+    }
+
+    /**
+     * Creates a MediaProcessingConfiguration using the {@code "static"} preset
+     * (fixed-rate frame extraction with all frames placed in context).
+     *
+     * @return MediaProcessingConfiguration with preset {@code "static"}.
+     */
+    public static MediaProcessingConfiguration staticMode() {
+        return of("static");
+    }
+
+    /**
+     * Creates a MediaProcessingConfiguration using the {@code "agentic"} preset
+     * (model-driven dynamic video navigation).
+     *
+     * @return MediaProcessingConfiguration with preset {@code "agentic"}.
+     */
+    public static MediaProcessingConfiguration agentic() {
+        return of("agentic");
+    }
+
+    /**
+     * Creates a MediaProcessingConfiguration using the {@code "auto"} preset
+     * (the server picks {@code static} or {@code agentic} for each video based on its duration).
+     *
+     * @return MediaProcessingConfiguration with preset {@code "auto"}.
+     */
+    public static MediaProcessingConfiguration auto() {
+        return of("auto");
     }
 
     /**
